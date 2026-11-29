@@ -1,0 +1,1238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Studio · 分组管理面板</title>
+<style>
+  :root {
+    --bg: #F7F7F5;
+    --surface: #FFFFFF;
+    --ink: #171717;
+    --muted: #525252;
+    --line: #E6E6E3;
+    --line-strong: #D4D4D0;
+    --brand: #1A56DB;
+    --brand-soft: #EEF3FC;
+    --on: #0F766E;
+    --on-soft: #E6F4F2;
+    --danger: #B42318;
+    --danger-bg: #FEF3F2;
+    --danger-line: #FECDCA;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --focus: 0 0 0 3px rgba(26, 86, 219, 0.18);
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: #D6E4FF; color: var(--ink); }
+  body {
+    margin: 0;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  }
+  button, input { font-family: inherit; }
+  button:focus-visible,
+  input:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+
+  /* Rail — navigation only */
+  .rail {
+    width: 208px;
+    flex: 0 0 208px;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 20px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .brand {
+    padding: 0 10px 16px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    color: var(--brand);
+  }
+  .brand-mark svg { display: block; width: 100%; height: 100%; }
+  .brand-text { min-width: 0; }
+  .brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .brand .sub {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .sec-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 14px 10px 6px;
+    letter-spacing: 0.02em;
+  }
+  .nav-btn {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    margin-bottom: 1px;
+    border-radius: 7px;
+    border: 0;
+    background: transparent;
+    color: #333333;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+  }
+  .nav-btn:hover { background: #F3F3F1; }
+  .nav-btn.active {
+    background: var(--brand-soft);
+    color: var(--brand);
+    font-weight: 650;
+  }
+  .nav-btn .left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .nav-btn .ico {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    display: block;
+    overflow: visible;
+  }
+  .nav-btn .ico-logo { color: inherit; }
+  .nav-btn .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-btn .cnt {
+    font-size: 11px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .nav-btn.active .cnt { color: var(--brand); }
+
+  /* Groups — quiet directory */
+  .groups-col {
+    width: 280px;
+    flex: 0 0 280px;
+    border-right: 1px solid var(--line);
+    padding: 18px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .col-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px;
+  }
+  .col-head h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .col-head .meta {
+    font-size: 12px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .search-input {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--brand); box-shadow: var(--focus); }
+  .search-input::placeholder { color: #737373; }
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background: #ECECE9;
+  }
+  .seg button {
+    flex: 1;
+    height: 26px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 650;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .group-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-right: 2px;
+  }
+  .gtile {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 7px;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .gtile:hover { background: rgba(0, 0, 0, 0.035); }
+  .gtile.active {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .gtile-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .gtile-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gtile.active .gtile-name { font-weight: 650; }
+  .gtile-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .gtile-ratio {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+
+  /* Detail — the visual center */
+  .detail {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 28px 36px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    background: var(--bg);
+  }
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 20px;
+    padding-bottom: 4px;
+  }
+  .hero-info { min-width: 0; flex: 1; }
+  .hero h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .hero-meta {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .hero-meta .mono { font-family: var(--mono); font-size: 12px; }
+  .hero-meta .repo-line,
+  .row-foot .repo-line {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .repo-link {
+    color: var(--brand);
+    font-family: var(--mono);
+    font-size: 12px;
+    text-decoration: none;
+    word-break: break-all;
+  }
+  .repo-link:hover { text-decoration: underline; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: #333333;
+  }
+  .btn:hover { background: #F3F3F1; }
+  .btn-on { background: var(--on); border-color: var(--on); color: #fff; }
+  .btn-on:hover { background: #0D645D; }
+  .btn-brand { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn-brand:hover { background: #1648C0; }
+  .btn-danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
+  .btn-danger:hover { background: #FEE4E2; }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; flex-shrink: 0; }
+  .row .btn-danger {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  .row:hover .btn-danger,
+  .row:focus-within .btn-danger {
+    color: var(--danger);
+    background: var(--danger-bg);
+    border-color: var(--danger-line);
+  }
+
+  .note {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--brand-soft);
+    color: #1E3A8A;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .filter-bar .seg { width: auto; }
+  .filter-bar .seg button { flex: initial; padding: 0 11px; }
+  .filter-summary {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Skill list — linear, not card grid */
+  .list {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 16px;
+    align-items: start;
+    padding: 14px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .row:first-child { border-top: 0; }
+  .row.on { background: var(--on-soft); }
+  .row-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .row-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .row-name {
+    font-size: 13.5px;
+    font-weight: 650;
+    font-family: var(--mono);
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .row-status {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .row-status.on { color: var(--on); font-weight: 600; }
+  .badge-up, .badge-rm {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 650;
+    border-radius: 999px;
+    padding: 1px 8px;
+    line-height: 1.4;
+  }
+  .badge-up {
+    color: #9A3412;
+    background: #FFEDD5;
+    border: 1px solid #FDBA74;
+  }
+  .badge-rm {
+    color: var(--danger);
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-line);
+  }
+  .gtile-up, .gtile-rm {
+    flex-shrink: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gtile-up { background: #FFEDD5; color: #9A3412; }
+  .gtile-rm { background: var(--danger-bg); color: var(--danger); }
+  .update-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 12px;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #9A3412;
+  }
+  .update-bar.has-removed {
+    background: #FEF3F2;
+    border-color: var(--danger-line);
+    color: var(--danger);
+  }
+  .update-bar .meta { color: #C2410C; font-size: 12px; }
+  .update-bar.has-removed .meta { color: #912018; }
+  .busy[disabled] { opacity: 0.65; cursor: wait; }
+  .row-desc {
+    margin: 0;
+    font-size: 13px;
+    color: #333333;
+    line-height: 1.45;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-foot {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .row-actions { display: flex; align-items: flex-start; padding-top: 1px; }
+
+  .empty {
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px dashed var(--line-strong);
+    border-radius: 10px;
+  }
+
+  #toast {
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    background: var(--ink);
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+    z-index: 30;
+  }
+
+  #progress {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(247, 247, 245, 0.72);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  #progress.show { display: flex; }
+  .progress-card {
+    min-width: min(360px, calc(100vw - 48px));
+    max-width: 420px;
+    padding: 22px 24px;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+  }
+  .progress-spin {
+    width: 28px;
+    height: 28px;
+    border: 2.5px solid var(--line-strong);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .progress-sub {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .progress-time {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 960px) {
+    .groups-col { width: 240px; flex-basis: 240px; }
+    .detail { padding: 20px 18px 36px; }
+    .hero h1 { font-size: 22px; }
+  }
+  @media (max-width: 720px) {
+    body {
+      flex-direction: column;
+      height: auto;
+      min-height: 100vh;
+      overflow: auto;
+    }
+    .rail,
+    .groups-col {
+      width: 100%;
+      flex: none;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .rail { max-height: none; overflow: visible; padding-bottom: 8px; }
+    .groups-col { max-height: 42vh; }
+    .detail { padding: 20px 16px 40px; }
+    .hero h1 { font-size: 22px; }
+    .row .btn-danger {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-color: var(--danger-line);
+    }
+  }
+</style>
+</head>
+<body>
+
+<aside class="rail">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <g fill="currentColor">
+          <rect x="22" y="22" width="24" height="24" rx="5"/>
+          <rect x="54" y="22" width="24" height="24" rx="5"/>
+          <rect x="22" y="54" width="24" height="24" rx="5"/>
+          <rect x="54" y="54" width="10" height="24" rx="4"/>
+          <rect x="68" y="54" width="10" height="24" rx="4"/>
+        </g>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>Skill Studio</h1>
+      <div class="sub">~/skill-sources</div>
+    </div>
+  </div>
+  <div id="railNav"></div>
+</aside>
+
+<section class="groups-col">
+  <div class="col-head">
+    <h2>分组</h2>
+    <span class="meta" id="groupCount">0</span>
+  </div>
+  <input type="search" class="search-input" id="q" placeholder="搜索名称、路径或描述…">
+  <div class="seg" id="originSeg">
+    <button type="button" data-o="all" class="active">全部</button>
+    <button type="button" data-o="mine">自建</button>
+    <button type="button" data-o="vendor">开源</button>
+  </div>
+  <div class="group-list" id="groupList"></div>
+</section>
+
+<main class="detail" id="detail"></main>
+<div id="toast"></div>
+<div id="progress" aria-live="polite" aria-busy="false">
+  <div class="progress-card">
+    <div class="progress-spin" aria-hidden="true"></div>
+    <p class="progress-title" id="progressTitle">处理中…</p>
+    <p class="progress-sub" id="progressSub">请稍候，不要关闭页面</p>
+    <div class="progress-time" id="progressTime">0s</div>
+  </div>
+</div>
+
+<script>
+const GLOBAL = '__global__';
+const SEARCH_ALL = '__search_all__';
+let D = null;
+let curAgent = localStorage.getItem('agent') || GLOBAL;
+let curGroup = localStorage.getItem('group') || '';
+let originFilter = 'all';
+let statusFilter = 'all';
+let visibleGroupsMap = {};
+let busy = false;
+let busyLabel = '';
+let progressTimer = null;
+let progressStartedAt = 0;
+
+const $ = s => document.querySelector(s);
+const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast = t => {
+  const e = $('#toast');
+  e.textContent = t;
+  e.style.opacity = 1;
+  clearTimeout(e._t);
+  e._t = setTimeout(() => { e.style.opacity = 0; }, 2200);
+};
+
+function formatElapsed(ms) {
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}m ${String(r).padStart(2, '0')}s`;
+}
+
+function showProgress(title, sub) {
+  const el = $('#progress');
+  $('#progressTitle').textContent = title || '处理中…';
+  $('#progressSub').textContent = sub || '请稍候，不要关闭页面';
+  $('#progressTime').textContent = '0s';
+  el.classList.add('show');
+  el.setAttribute('aria-busy', 'true');
+  progressStartedAt = Date.now();
+  clearInterval(progressTimer);
+  progressTimer = setInterval(() => {
+    $('#progressTime').textContent = formatElapsed(Date.now() - progressStartedAt);
+  }, 250);
+}
+
+function hideProgress() {
+  clearInterval(progressTimer);
+  progressTimer = null;
+  const el = $('#progress');
+  el.classList.remove('show');
+  el.setAttribute('aria-busy', 'false');
+}
+
+function outdatedMap() {
+  const map = {};
+  (D.updates && D.updates.items || []).forEach(x => {
+    if (x.status === 'outdated') map[x.name] = x;
+  });
+  return map;
+}
+
+function removedMap() {
+  const map = {};
+  (D.updates && D.updates.items || []).forEach(x => {
+    if (x.status === 'removed') map[x.name] = x;
+  });
+  return map;
+}
+
+async function load() {
+  D = await (await fetch('/api/data')).json();
+  render();
+}
+
+async function checkUpdates() {
+  if (busy) return;
+  busy = true;
+  busyLabel = '检查更新中';
+  render();
+  showProgress('正在检查更新…', '正在对比远程版本，通常需要十几秒到一分钟');
+  try {
+    const res = await fetch('/api/outdated', { method: 'POST', body: '{}' });
+    const data = await res.json();
+    if (!res.ok) { toast('检查失败：' + (data.error || res.status)); return; }
+    D = data.data;
+    const c = (data.report && data.report.counts) || {};
+    const up = c.outdated || 0;
+    const rm = c.removed || 0;
+    if (up || rm) toast(`可更新 ${up} · 已下架 ${rm}`);
+    else toast('全部已是最新');
+  } catch (e) {
+    toast('检查失败：' + e.message);
+  } finally {
+    hideProgress();
+    busy = false;
+    busyLabel = '';
+    render();
+  }
+}
+
+async function runUpdate(skills, label) {
+  if (busy) return;
+  const up = outdatedMap();
+  const rm = removedMap();
+  let scopeUp = 0, scopeRm = 0;
+  if (skills && skills.length) {
+    skills.forEach(n => { if (up[n]) scopeUp++; if (rm[n]) scopeRm++; });
+  } else {
+    scopeUp = Object.keys(up).length;
+    scopeRm = Object.keys(rm).length;
+  }
+  const parts = [];
+  if (scopeUp) parts.push(`更新 ${scopeUp} 个`);
+  if (scopeRm) parts.push(`删除已下架 ${scopeRm} 个`);
+  const msg = skills && skills.length
+    ? `确认对 ${skills.length} 个 skill${label ? `（${label}）` : ''}执行：${parts.join('，') || '同步'}？\n已下架的会移入回收站，并从所有 AI 移除。`
+    : `确认执行：${parts.join('，') || '同步'}？\n已下架的会移入回收站，并从所有 AI 移除。`;
+  if (!confirm(msg)) return;
+  busy = true;
+  busyLabel = '同步中';
+  render();
+  const subBits = [];
+  if (scopeUp) subBits.push(`更新 ${scopeUp} 个`);
+  if (scopeRm) subBits.push(`清理下架 ${scopeRm} 个`);
+  showProgress(
+    '正在同步 skill…',
+    `${subBits.join(' · ') || '处理中'}。可能需要几分钟，请勿关闭页面`
+  );
+  try {
+    const body = skills && skills.length ? { skills } : { all: true };
+    const res = await fetch('/api/update', { method: 'POST', body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) { toast('同步失败：' + (data.error || res.status)); return; }
+    D = data.data;
+    const n = (data.updated || []).length;
+    const r = (data.removed || []).length;
+    if (n || r) toast(`已更新 ${n} · 已删除下架 ${r}`);
+    else toast('没有需要同步的内容');
+  } catch (e) {
+    toast('同步失败：' + e.message);
+  } finally {
+    hideProgress();
+    busy = false;
+    busyLabel = '';
+    render();
+  }
+}
+
+async function setSkills(skills, on) {
+  if (!skills.length) return;
+  const res = await fetch('/api/set', { method: 'POST', body: JSON.stringify({ agent: curAgent, skills, on }) });
+  const data = await res.json();
+  if (!res.ok) { toast('操作失败：' + (data.error || res.status)); render(); return; }
+  D = data;
+  render();
+  toast(`${on ? '已开启' : '已关闭'} ${skills.length} 个 skill`);
+}
+
+async function deleteSkills(skills, label) {
+  if (!skills.length) return;
+  const msg = skills.length === 1
+    ? `确认删除「${skills[0]}」？\n源文件会移入 ~/skill-sources/_hub/trash（可恢复），并同步从所有 AI 移除。`
+    : `确认删除整组「${label}」（共 ${skills.length} 个 skill）？\n源文件会移入 ~/skill-sources/_hub/trash（可恢复），并同步从所有 AI 移除。`;
+  if (!confirm(msg)) return;
+  const res = await fetch('/api/delete', { method: 'POST', body: JSON.stringify({ skills }) });
+  const data = await res.json();
+  if (!res.ok) { toast('删除失败：' + (data.error || res.status)); return; }
+  D = data.data;
+  render();
+  toast(`已删除 ${skills.length} 个 skill（已移入回收站）`);
+}
+
+async function packCurrent() {
+  const res = await fetch('/api/pack', { method: 'POST', body: JSON.stringify({ agent: curAgent }) });
+  const r = await res.json();
+  if (!res.ok) { toast('打包失败：' + (r.error || res.status)); return; }
+  toast('已生成上传包：' + r.path);
+}
+
+function shortAgentLabel(label) {
+  return label.replace(/（.*?）|\(.*?\)/g, '').trim();
+}
+
+function buildUsedMap() {
+  const map = {};
+  D.agents.forEach(a => {
+    const short = shortAgentLabel(a.label);
+    a.enabled.forEach(n => (map[n] = map[n] || []).push(short));
+  });
+  return map;
+}
+
+function originLabel(origin) {
+  if (origin === 'mine') return '自建';
+  if (origin === 'vendor') return '开源';
+  if (origin === 'search') return '搜索';
+  return origin;
+}
+
+function repoDisplay(url) {
+  return String(url || '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\.git$/i, '');
+}
+
+function repoLinkHtml(url) {
+  if (!url) return '';
+  const href = String(url).replace(/\.git$/i, '');
+  return `<a class="repo-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(repoDisplay(href))}</a>`;
+}
+
+function buildGroups(q) {
+  const map = {};
+  const matchedAll = [];
+  D.skills.forEach(s => {
+    if (originFilter !== 'all' && s.origin !== originFilter) return;
+    if (q) {
+      const hay = `${s.name} ${s.desc} ${s.path} ${s.source} ${s.pack || ''} ${s.repoUrl || ''}`.toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    matchedAll.push(s);
+    const key = s.source;
+    if (!map[key]) {
+      const isPack = !!s.pack;
+      const relPath = isPack
+        ? `${s.origin}/${s.pack}`
+        : `${s.origin}/*`;
+      map[key] = {
+        id: key,
+        title: isPack ? s.pack : (s.origin === 'mine' ? '我的独立 Skill' : '开源独立 Skill'),
+        sourceLabel: key,
+        origin: s.origin,
+        isPack,
+        relPath,
+        fullPath: `~/skill-sources/${relPath}`,
+        skills: []
+      };
+    }
+    map[key].skills.push(s);
+  });
+
+  Object.values(map).forEach(g => {
+    const urls = [...new Set(g.skills.map(s => s.repoUrl).filter(Boolean))];
+    // 组包：共用一个仓库时在分组信息里展示；独立组若各 skill 仓库不同则留给行内
+    g.repoUrl = urls.length === 1 ? urls[0] : null;
+  });
+
+  const sorted = Object.values(map).sort((a, b) => {
+    const ao = a.origin === 'mine' ? 0 : 1;
+    const bo = b.origin === 'mine' ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    const ap = a.isPack ? 0 : 1;
+    const bp = b.isPack ? 0 : 1;
+    if (ap !== bp) return ap - bp;
+    return b.skills.length - a.skills.length || a.title.localeCompare(b.title);
+  });
+
+  if (q && matchedAll.length) {
+    sorted.unshift({
+      id: SEARCH_ALL,
+      title: `搜索匹配结果`,
+      sourceLabel: '跨组搜索',
+      origin: 'search',
+      isPack: false,
+      relPath: `关键词: "${q}"`,
+      fullPath: `跨全部分组共匹配 ${matchedAll.length} 个 skill`,
+      repoUrl: null,
+      skills: matchedAll
+    });
+  }
+  return sorted;
+}
+
+function logo(path, { viewBox = '0 0 24 24', color = 'currentColor' } = {}) {
+  return `<svg class="ico ico-logo" width="18" height="18" viewBox="${viewBox}" aria-hidden="true"><path fill="${color}" d="${path}"/></svg>`;
+}
+
+/* Brand marks for identification only; trademarks belong to their owners. */
+const ICONS = {
+  library: `<svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>`,
+  // Claude Code (Simple Icons claudecode)
+  claude: logo('M21 10.5h3v3h-3v3h-1.5v3H18v-3h-1.5v3H15v-3H9v3H7.5v-3H6v3H4.5v-3H3v-3H0v-3h3v-6h18Zm-15 0h1.5v-3H6Zm10.5 0H18v-3h-1.5z', { color: '#D97757' }),
+  // Claude starburst (Simple Icons claude) — desktop product
+  'claude-desktop': logo('m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z', { color: '#D97757' }),
+  // Cursor (Simple Icons)
+  cursor: logo('M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23', { color: '#000000' }),
+  // OpenAI (Codex / ChatGPT)
+  openai: logo('M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z', { color: '#10A37F' }),
+  // Grok (lobe-icons / xAI mark)
+  grok: logo('M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815', { color: '#0A0A0A' }),
+  // Google Antigravity official one-color mark
+  antigravity: logo('M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z', { viewBox: '0 0 180 180', color: '#3186FF' }),
+};
+
+function agentIcon(id) {
+  const map = {
+    [GLOBAL]: ICONS.library,
+    claude: ICONS.claude,
+    cursor: ICONS.cursor,
+    codex: ICONS.openai,
+    grok: ICONS.grok,
+    antigravity: ICONS.antigravity,
+    chatgpt: ICONS.openai,
+    'claude-desktop': ICONS['claude-desktop'],
+  };
+  return map[id] || ICONS.library;
+}
+
+function renderRail() {
+  const localAgents = D.agents.filter(a => a.dir);
+  const cloudAgents = D.agents.filter(a => !a.dir);
+
+  const renderBtn = a => `
+    <button type="button" class="nav-btn ${curAgent === a.id ? 'active' : ''}" data-agent="${a.id}">
+      <span class="left">${agentIcon(a.id)}<span class="lbl">${esc(a.label)}</span></span>
+      <span class="cnt">${a.enabled.length}</span>
+    </button>`;
+
+  $('#railNav').innerHTML = `
+    <div class="sec-label">源库</div>
+    <button type="button" class="nav-btn ${curAgent === GLOBAL ? 'active' : ''}" data-agent="${GLOBAL}">
+      <span class="left">${agentIcon(GLOBAL)}<span class="lbl">全局 Skill 库</span></span>
+      <span class="cnt">${D.skills.length}</span>
+    </button>
+    <div class="sec-label">本地 AI</div>
+    ${localAgents.map(renderBtn).join('')}
+    <div class="sec-label">云端打包</div>
+    ${cloudAgents.map(renderBtn).join('')}
+  `;
+}
+
+function render() {
+  const isGlobal = curAgent === GLOBAL;
+  const activeAgentObj = isGlobal ? null : (D.agents.find(a => a.id === curAgent) || D.agents[0]);
+  if (!isGlobal && activeAgentObj) curAgent = activeAgentObj.id;
+
+  renderRail();
+
+  const usedMap = buildUsedMap();
+  const upMap = outdatedMap();
+  const rmMap = removedMap();
+  const enabledSet = activeAgentObj ? new Set(activeAgentObj.enabled) : new Set();
+  const q = $('#q').value.trim().toLowerCase();
+  const groups = buildGroups(q);
+  visibleGroupsMap = {};
+  groups.forEach(g => { visibleGroupsMap[g.id] = g; });
+  const totalOutdated = Object.keys(upMap).length;
+  const totalRemoved = Object.keys(rmMap).length;
+  const checkedAt = D.updates && D.updates.checked_at;
+
+  const realGroupCount = groups.filter(g => g.id !== SEARCH_ALL).length;
+  $('#groupCount').textContent = String(realGroupCount);
+
+  if (!groups.length) {
+    $('#groupList').innerHTML = `<div class="empty">没有匹配的分组</div>`;
+    $('#detail').innerHTML = `<div class="empty">没有匹配的 skill，请调整搜索或筛选</div>`;
+    return;
+  }
+
+  if (!visibleGroupsMap[curGroup]) {
+    curGroup = groups[0].id;
+    if (curGroup !== SEARCH_ALL) localStorage.setItem('group', curGroup);
+  }
+  const sel = visibleGroupsMap[curGroup];
+
+  $('#groupList').innerHTML = groups.map(g => {
+    const isSearch = g.id === SEARCH_ALL;
+    const total = g.skills.length;
+    const activeCnt = isGlobal
+      ? g.skills.filter(s => (usedMap[s.name] || []).length > 0).length
+      : g.skills.filter(s => enabledSet.has(s.name)).length;
+    const upCnt = g.skills.filter(s => upMap[s.name]).length;
+    const rmCnt = g.skills.filter(s => rmMap[s.name]).length;
+    const kind = isSearch
+      ? '跨组'
+      : `${originLabel(g.origin)} · ${g.isPack ? '组包' : '独立'}`;
+
+    return `
+      <button type="button" class="gtile ${g.id === sel.id ? 'active' : ''}" data-group="${esc(g.id)}">
+        <div class="gtile-main">
+          <div class="gtile-name">${esc(g.title)}</div>
+          <div class="gtile-sub">${esc(kind)}</div>
+        </div>
+        ${rmCnt ? `<span class="gtile-rm" title="有 ${rmCnt} 个已下架">${rmCnt}</span>` : ''}
+        ${upCnt ? `<span class="gtile-up" title="有 ${upCnt} 个可更新">${upCnt}</span>` : ''}
+        <span class="gtile-ratio">${activeCnt}/${total}</span>
+      </button>`;
+  }).join('');
+
+  const total = sel.skills.length;
+  const activeCnt = isGlobal
+    ? sel.skills.filter(s => (usedMap[s.name] || []).length > 0).length
+    : sel.skills.filter(s => enabledSet.has(s.name)).length;
+  const selIsSearch = sel.id === SEARCH_ALL;
+  const viewLabel = isGlobal ? '全局库' : shortAgentLabel(activeAgentObj.label);
+  const kindLine = selIsSearch
+    ? `搜索结果 · ${viewLabel}`
+    : `${originLabel(sel.origin)} · ${sel.isPack ? '组包' : '独立'} · ${viewLabel}`;
+
+  const groupAction = sel.skills.filter(s => upMap[s.name] || rmMap[s.name]).map(s => s.name);
+  const groupUp = sel.skills.filter(s => upMap[s.name]).length;
+  const groupRm = sel.skills.filter(s => rmMap[s.name]).length;
+  const allAction = totalOutdated + totalRemoved;
+  let heroActions = '';
+  if (isGlobal) {
+    const groupLabel = groupRm && groupUp ? `同步本组 (${groupUp}↑/${groupRm}×)`
+      : groupRm ? `清理本组 (${groupRm})`
+      : `更新本组 (${groupUp})`;
+    const allLabel = totalRemoved && totalOutdated ? `全部同步 (${totalOutdated}↑/${totalRemoved}×)`
+      : totalRemoved ? `清理已下架 (${totalRemoved})`
+      : `全部更新 (${totalOutdated})`;
+    heroActions = `
+      <button type="button" class="btn ${busy ? 'busy' : ''}" id="checkUpdatesBtn" ${busy ? 'disabled' : ''}>检查更新</button>
+      ${groupAction.length ? `<button type="button" class="btn btn-brand ${busy ? 'busy' : ''}" id="updateGroupBtn" ${busy ? 'disabled' : ''}>${groupLabel}</button>` : ''}
+      ${allAction ? `<button type="button" class="btn btn-brand ${busy ? 'busy' : ''}" id="updateAllBtn" ${busy ? 'disabled' : ''}>${allLabel}</button>` : ''}
+      ${sel.isPack ? `<button type="button" class="btn btn-danger" id="delGroupBtn" ${busy ? 'disabled' : ''}>删除整组</button>` : ''}
+    `;
+  } else {
+    heroActions = `
+      <button type="button" class="btn btn-on" id="enableGroupBtn">全部开启</button>
+      <button type="button" class="btn" id="disableGroupBtn">全部关闭</button>
+      ${!activeAgentObj.dir ? `<button type="button" class="btn btn-brand" id="packBtn">生成上传包</button>` : ''}
+    `;
+  }
+
+  const notes = {
+    cursor: 'Cursor 默认还会读取 ~/.claude、~/.codex、~/.grok 下的 skills。若只要这里勾选的，请在 Cursor 设置关闭第三方 skills。',
+    claude: 'Claude Code 的 skill 目录也会被开启了第三方兼容的 Cursor 读取。'
+  };
+  const noteHtml = (!isGlobal && notes[curAgent]) ? `<div class="note">${notes[curAgent]}</div>` : '';
+
+  const filteredSkills = sel.skills.filter(s => {
+    const isOn = isGlobal ? ((usedMap[s.name] || []).length > 0) : enabledSet.has(s.name);
+    if (statusFilter === 'on') return isOn;
+    if (statusFilter === 'off') return !isOn;
+    return true;
+  });
+
+  const tabLabels = isGlobal ? ['全部', '已使用', '未使用'] : ['全部', '已开启', '未开启'];
+  const tabKeys = ['all', 'on', 'off'];
+  const tabsHtml = tabKeys.map((k, i) =>
+    `<button type="button" data-st="${k}" class="${statusFilter === k ? 'active' : ''}">${tabLabels[i]}</button>`
+  ).join('');
+
+  const listHtml = filteredSkills.length ? filteredSkills.map(s => {
+    const on = enabledSet.has(s.name);
+    const users = usedMap[s.name] || [];
+    const up = upMap[s.name];
+    const rm = rmMap[s.name];
+    const statusText = isGlobal
+      ? (users.length ? `${users.length} 个 AI 在用` : '未使用')
+      : (on ? '已开启' : '未开启');
+    const statusOn = isGlobal ? users.length > 0 : on;
+    const syncBtn = rm
+      ? `<button type="button" class="btn btn-danger btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>清理下架</button>`
+      : (up ? `<button type="button" class="btn btn-brand btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>更新</button>` : '');
+    const actionBtn = isGlobal
+      ? `${syncBtn}
+         <button type="button" class="btn btn-danger btn-sm" data-del="${esc(s.name)}" ${busy ? 'disabled' : ''}>删除</button>`
+      : `<button type="button" class="btn ${on ? 'btn-on' : ''} btn-sm" data-toggle="${esc(s.name)}">${on ? '关闭' : '开启'}</button>`;
+    const foot = isGlobal
+      ? (users.length ? users.join(' · ') : '')
+      : (selIsSearch ? `${originLabel(s.origin)} · ${esc(s.path)}` : esc(s.path));
+    const statusFoot = rm
+      ? `已下架 · ${esc(rm.detail || rm.source || '')}`
+      : (up ? `可更新 · ${esc(up.detail || up.source || '')}` : '');
+    // 独立 skill / 搜索：有仓库就在行内展示；组包已在分组信息里展示，避免重复
+    const showRowRepo = s.repoUrl && (!sel.isPack || selIsSearch || sel.repoUrl !== s.repoUrl);
+    const repoFoot = showRowRepo
+      ? `<div class="row-foot"><span class="repo-line">仓库 ${repoLinkHtml(s.repoUrl)}</span></div>`
+      : '';
+
+    return `
+      <div class="row ${!isGlobal && on ? 'on' : ''}">
+        <div class="row-body">
+          <div class="row-title">
+            <span class="row-name">${esc(s.name)}</span>
+            ${rm ? `<span class="badge-rm">已下架</span>` : ''}
+            ${!rm && up ? `<span class="badge-up">有更新</span>` : ''}
+            <span class="row-status ${statusOn ? 'on' : ''}">${statusText}</span>
+          </div>
+          <p class="row-desc" title="${esc(s.desc)}">${esc(s.desc || '暂无描述')}</p>
+          ${statusFoot ? `<div class="row-foot">${statusFoot}</div>` : ''}
+          ${foot ? `<div class="row-foot">${foot}</div>` : ''}
+          ${repoFoot}
+        </div>
+        <div class="row-actions">${actionBtn}</div>
+      </div>`;
+  }).join('') : '';
+
+  const pathLine = selIsSearch
+    ? esc(sel.fullPath)
+    : `<span class="mono">${esc(sel.fullPath)}</span>${!isGlobal && activeAgentObj.dir ? ` → ${esc(activeAgentObj.dir)}` : ''}`;
+  const repoLine = (!selIsSearch && sel.repoUrl)
+    ? `<br><span class="repo-line">仓库 ${repoLinkHtml(sel.repoUrl)}</span>`
+    : '';
+
+  let updateBarMsg = '可检查开源 skill 是否有新版本';
+  if (busy) {
+    updateBarMsg = busyLabel === '检查更新中'
+      ? '正在检查更新，请稍候…'
+      : '正在同步 skill，请稍候…';
+  } else if (totalOutdated || totalRemoved) {
+    const bits = [];
+    if (totalOutdated) bits.push(`${totalOutdated} 个有更新`);
+    if (totalRemoved) bits.push(`${totalRemoved} 个已下架（同步时会删除本地）`);
+    updateBarMsg = bits.join(' · ');
+  } else if (checkedAt) {
+    updateBarMsg = '暂无可用更新或下架项';
+  }
+  const updateBar = isGlobal
+    ? `<div class="update-bar ${totalRemoved && !busy ? 'has-removed' : ''}">
+         <strong>${updateBarMsg}</strong>
+         <span class="meta">${busy ? '页面已锁定，完成后会自动刷新' : (checkedAt ? `上次检查 ${esc(checkedAt)}` : '基于 skill-lock 与 git 仓库')}</span>
+       </div>`
+    : '';
+
+  $('#detail').innerHTML = `
+    <header class="hero">
+      <div class="hero-info">
+        <h1>${esc(sel.title)}</h1>
+        <div class="hero-meta">
+          ${esc(kindLine)} · ${activeCnt}/${total}<br>
+          ${pathLine}${repoLine}
+        </div>
+      </div>
+      <div class="hero-actions">${heroActions}</div>
+    </header>
+    ${updateBar}
+    ${noteHtml}
+    <div class="filter-bar">
+      <div class="seg" id="statusSeg">${tabsHtml}</div>
+      <span class="filter-summary">${filteredSkills.length} / ${total}</span>
+    </div>
+    ${filteredSkills.length ? `<div class="list">${listHtml}</div>` : `<div class="empty">当前筛选下没有 skill</div>`}
+  `;
+}
+
+$('#railNav').onclick = e => {
+  const b = e.target.closest('[data-agent]');
+  if (!b) return;
+  curAgent = b.dataset.agent;
+  localStorage.setItem('agent', curAgent);
+  statusFilter = 'all';
+  render();
+};
+
+$('#originSeg').onclick = e => {
+  const b = e.target.closest('[data-o]');
+  if (!b) return;
+  originFilter = b.dataset.o;
+  document.querySelectorAll('#originSeg button').forEach(x => x.classList.toggle('active', x === b));
+  render();
+};
+
+$('#groupList').onclick = e => {
+  const t = e.target.closest('[data-group]');
+  if (!t) return;
+  curGroup = t.dataset.group;
+  if (curGroup !== SEARCH_ALL) localStorage.setItem('group', curGroup);
+  render();
+};
+
+$('#q').oninput = render;
+
+$('#detail').onclick = e => {
+  const st = e.target.closest('[data-st]');
+  if (st) { statusFilter = st.dataset.st; render(); return; }
+
+  const tog = e.target.closest('[data-toggle]');
+  if (tog) {
+    const name = tog.dataset.toggle;
+    const A = D.agents.find(a => a.id === curAgent);
+    const isOn = A && A.enabled.includes(name);
+    setSkills([name], !isOn);
+    return;
+  }
+
+  const del = e.target.closest('[data-del]');
+  if (del) { deleteSkills([del.dataset.del], del.dataset.del); return; }
+
+  const upd = e.target.closest('[data-update]');
+  if (upd) { runUpdate([upd.dataset.update], upd.dataset.update); return; }
+
+  if (e.target.id === 'checkUpdatesBtn') { checkUpdates(); return; }
+  if (e.target.id === 'updateAllBtn') { runUpdate(null, '全部'); return; }
+  if (e.target.id === 'updateGroupBtn') {
+    const g = visibleGroupsMap[curGroup];
+    if (!g) return;
+    const up = outdatedMap();
+    const rm = removedMap();
+    const names = g.skills.filter(s => up[s.name] || rm[s.name]).map(s => s.name);
+    runUpdate(names, g.title);
+    return;
+  }
+
+  if (e.target.id === 'enableGroupBtn') {
+    const g = visibleGroupsMap[curGroup];
+    if (g) setSkills(g.skills.map(s => s.name), true);
+    return;
+  }
+  if (e.target.id === 'disableGroupBtn') {
+    const g = visibleGroupsMap[curGroup];
+    if (g) setSkills(g.skills.map(s => s.name), false);
+    return;
+  }
+  if (e.target.id === 'delGroupBtn') {
+    const g = visibleGroupsMap[curGroup];
+    if (g) deleteSkills(g.skills.map(s => s.name), g.title);
+    return;
+  }
+  if (e.target.id === 'packBtn') {
+    packCurrent();
+    return;
+  }
+};
+
+load();
+</script>
+</body>
+</html>

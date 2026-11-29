@@ -1,0 +1,19 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.idea/
+.vscode/
+*.log
+
+# never ship local skill store / runtime state
+skill-sources/
+_hub/
+mine/
+vendor/
+state.json
+trash/

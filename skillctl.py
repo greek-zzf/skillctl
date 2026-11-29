@@ -1,0 +1,975 @@
+#!/usr/bin/env python3
+"""skillctl — local manager for Agent Skills (the control plane, not the skills themselves).
+
+This repository ships only the management tool (`skillctl.py` + `panel.html`).
+Your skill sources stay outside the repo:
+
+Store:   ~/skill-sources/mine/    (your own & forked skills — takes priority)
+         ~/skill-sources/vendor/  (open-source / third-party skills)
+State:   ~/skill-sources/_hub/state.json   ({agent: [skill, ...]})
+Agents:  their skills dir contains only symlinks into the store (plus "native" real dirs we never touch)
+
+  skillctl            open the web panel (same as `skillctl ui`)
+  skillctl sync       ingest new installs into vendor/, then rebuild every agent's symlinks
+  skillctl outdated   detect updates / upstream removals for vendor skills
+  skillctl update [names...]  update outdated + delete upstream-removed, then sync
+  skillctl doctor     report problems
+  skillctl ls [agent] list enabled skills
+  skillctl fork <name>  copy a vendor/ skill into mine/ for customization
+  skillctl rm <name>  move a skill source to trash and clean up all agent symlinks
+  skillctl pack <agent>  zip enabled skills for upload (chatgpt / claude-desktop)
+"""
+import json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections import defaultdict
+
+H = os.path.expanduser('~')
+TOOL = os.path.dirname(os.path.realpath(__file__))  # this repo / install dir
+STORE = f'{H}/skill-sources'             # skill sources live outside this repo
+MINE = f'{STORE}/mine'
+VENDOR = f'{STORE}/vendor'
+HUB = f'{STORE}/_hub'                    # runtime state only (not the tool source)
+STATE = f'{HUB}/state.json'
+TRASH = f'{HUB}/trash'
+DIST = f'{HUB}/dist'
+PANEL = f'{TOOL}/panel.html'
+STAGING = f'{H}/.agents/skills'          # where `npx skills add -g` installs
+LOCK = f'{H}/.agents/.skill-lock.json'
+PORT = 8765
+
+AGENTS = {  # name: (label, skills dir or None for upload-only)
+    'claude':         ('Claude Code',            f'{H}/.claude/skills'),
+    'antigravity':    ('Antigravity (IDE/2.0/CLI)', f'{H}/.gemini/config/skills'),
+    'codex':          ('Codex',                  f'{H}/.codex/skills'),
+    'cursor':         ('Cursor',                 f'{H}/.cursor/skills'),
+    'grok':           ('Grok CLI',               f'{H}/.grok/skills'),
+    'chatgpt':        ('ChatGPT（上传）',         None),
+    'claude-desktop': ('Claude 桌面版（上传）',    None),
+}
+IGNORE = {'codex-primary-runtime'}
+NATIVE_ALLOWED = set()                   # per-agent native dirs to leave untouched
+
+
+# ---------------------------------------------------------------- catalog
+def frontmatter(path):
+    try:
+        text = open(path, encoding='utf-8', errors='ignore').read(6000)
+    except OSError:
+        return {}
+    m = re.match(r'---\s*\n(.*?)\n---', text, re.S)
+    if not m:
+        return {}
+    out, lines = {}, m.group(1).split('\n')
+    for i, line in enumerate(lines):
+        kv = re.match(r'^(name|description):\s*(.*)$', line)
+        if not kv:
+            continue
+        val = kv.group(2).strip()
+        if val in ('', '>', '|', '>-', '|-'):
+            more = []
+            for nxt in lines[i + 1:]:
+                if nxt.startswith((' ', '\t')):
+                    more.append(nxt.strip())
+                else:
+                    break
+            val = ' '.join(more)
+        out[kv.group(1)] = val.strip('"\'')
+    return out
+
+
+def lock_sources():
+    try:
+        return {k: v.get('source', '') for k, v in json.load(open(LOCK))['skills'].items()}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def _walk_nested(cat, base, origin, source, pack, seen, conflicts):
+    for root, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if not d.startswith('.') and d != 'node_modules']
+        if root.count(os.sep) - base.count(os.sep) > 3:
+            dirs[:] = []
+        if 'SKILL.md' in files and root != base:
+            n = os.path.basename(root)
+            if n in seen:
+                conflicts.append((origin, n, seen[n], root))
+            else:
+                seen[n] = root
+                if n not in cat:
+                    fm = frontmatter(f'{root}/SKILL.md')
+                    cat[n] = {'path': root, 'desc': fm.get('description', ''),
+                              'origin': origin, 'source': source, 'pack': pack}
+            dirs[:] = []
+
+
+def _scan_root(cat, root_dir, origin, single_label, pack_prefix, conflicts):
+    if not os.path.isdir(root_dir):
+        return
+    seen = {}
+    for n in sorted(os.listdir(root_dir)):
+        p = f'{root_dir}/{n}'
+        if n.startswith(('.', '_')) or not os.path.isdir(p):
+            continue
+        if os.path.isfile(f'{p}/SKILL.md'):
+            if n in seen:
+                conflicts.append((origin, n, seen[n], p))
+            else:
+                seen[n] = p
+                if n not in cat:
+                    fm = frontmatter(f'{p}/SKILL.md')
+                    cat[n] = {'path': p, 'desc': fm.get('description', ''),
+                              'origin': origin, 'source': single_label, 'pack': None}
+        else:
+            _walk_nested(cat, p, origin, f'{pack_prefix}{n}', n, seen, conflicts)
+
+
+def catalog_with_conflicts():
+    """Return ({name: {path, desc, origin, source, pack}}, conflicts) — mine/ overrides vendor/."""
+    cat, conflicts = {}, []
+    _scan_root(cat, MINE, 'mine', '我的自建', '我的自建 · ', conflicts)
+    _scan_root(cat, VENDOR, 'vendor', '开源 · 独立', '', conflicts)
+    return cat, conflicts
+
+
+def catalog():
+    return catalog_with_conflicts()[0]
+
+
+# ---------------------------------------------------------------- state
+def load_state():
+    if os.path.exists(STATE):
+        s = json.load(open(STATE))
+    else:  # bootstrap from what is linked right now
+        s = {'agents': {}, 'known': sorted(catalog())}
+        for a, (_, d) in AGENTS.items():
+            s['agents'][a] = sorted(n for n, k in scan(a).items() if k == 'linked') if d else []
+    for a in AGENTS:
+        s['agents'].setdefault(a, [])
+    s.setdefault('known', [])
+    return s
+
+
+def save_state(s):
+    s['agents'] = {a: sorted(set(v)) for a, v in s['agents'].items()}
+    s['known'] = sorted(set(s['known']))
+    # preserve optional keys like updates
+    tmp = STATE + '.tmp'
+    json.dump(s, open(tmp, 'w'), indent=1, ensure_ascii=False)
+    os.replace(tmp, STATE)
+
+
+def in_store(p):
+    rp = os.path.realpath(p)
+    return rp.startswith(STORE + '/') or rp.startswith(STAGING + '/')
+
+
+def scan(agent):
+    """{name: 'linked' | 'native' | 'external' | 'broken'} for an agent dir"""
+    d = AGENTS[agent][1]
+    out = {}
+    if not d or not os.path.isdir(d):
+        return out
+    for n in os.listdir(d):
+        p = f'{d}/{n}'
+        if n.startswith('.') or n in IGNORE:
+            continue
+        if os.path.islink(p):
+            out[n] = 'broken' if not os.path.exists(p) else ('linked' if in_store(p) else 'external')
+        elif os.path.isdir(p):
+            out[n] = 'native'
+    return out
+
+
+def trash(p):
+    dst = f'{TRASH}/{time.strftime("%Y%m%d-%H%M%S")}/{os.path.relpath(p, H)}'
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.move(p, dst)
+
+
+# ---------------------------------------------------------------- ingest + sync
+def _vendor_dst(name, locks, existing_vendor):
+    """Pick destination inside vendor/: update in-place, or place into matching pack folder."""
+    if name in existing_vendor:
+        return existing_vendor[name]['path']
+    src = locks.get(name, '')
+    if '/' in src:
+        owner, repo = src.split('/', 1)
+        for cand in (repo, f'{repo}-skills', f'{owner}-{repo}'):
+            cp = f'{VENDOR}/{cand}'
+            if os.path.isdir(cp) and not os.path.isfile(f'{cp}/SKILL.md'):
+                return f'{cp}/{name}'
+    return f'{VENDOR}/{name}'
+
+
+def ingest(s, log):
+    """Move fresh `npx skills` installs from ~/.agents/skills into vendor/."""
+    if not os.path.isdir(STAGING):
+        return
+    os.makedirs(VENDOR, exist_ok=True)
+    locks, existing_vendor = lock_sources(), {}
+    _scan_root(existing_vendor, VENDOR, 'vendor', '开源 · 独立', '', [])
+    for n in sorted(os.listdir(STAGING)):
+        p = f'{STAGING}/{n}'
+        if n.startswith('.') or os.path.islink(p) or not os.path.isfile(f'{p}/SKILL.md'):
+            continue
+        dst = _vendor_dst(n, locks, existing_vendor)
+        if os.path.exists(dst):
+            trash(dst)
+            log.append(f'更新 {n}（旧版本已移入 trash）')
+        else:
+            log.append(f'新增 {n}')
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(p, dst)
+        if n not in s['known']:  # brand-new: enable where the installer linked it
+            for a, (_, d) in AGENTS.items():
+                if d and os.path.islink(f'{d}/{n}'):
+                    s['agents'][a].append(n)
+            s['known'].append(n)
+
+
+def sync_agent(s, agent, cat, log):
+    d = AGENTS[agent][1]
+    if not d:
+        return
+    os.makedirs(d, exist_ok=True)
+    want = {n for n in s['agents'][agent] if n in cat}
+    for n, kind in scan(agent).items():
+        p = f'{d}/{n}'
+        if kind == 'broken' or (kind == 'linked' and (n not in want or os.path.realpath(p) != os.path.realpath(cat[n]['path']))):
+            os.unlink(p)
+            if n not in want:
+                log.append(f'{agent}: 关闭 {n}')
+    for n in sorted(want):
+        p = f'{d}/{n}'
+        if not os.path.lexists(p):
+            os.symlink(cat[n]['path'], p)
+            log.append(f'{agent}: 开启 {n}')
+
+
+def sync(s=None):
+    s = s or load_state()
+    log = []
+    ingest(s, log)
+    cat = catalog()
+    s['known'] = [n for n in s['known'] if n in cat]
+    for n in cat:
+        if n not in s['known']:
+            s['known'].append(n)
+    for a in AGENTS:
+        s['agents'][a] = [n for n in s['agents'][a] if n in cat]
+        sync_agent(s, a, cat, log)
+    save_state(s)
+    return log
+
+
+def fork_skill(name):
+    cat = catalog()
+    if name not in cat:
+        sys.exit(f'找不到 skill: {name}')
+    if cat[name]['origin'] == 'mine':
+        sys.exit(f'{name} 已经在 mine/ 中: {cat[name]["path"].replace(H, "~")}')
+    dst = f'{MINE}/{name}'
+    os.makedirs(MINE, exist_ok=True)
+    shutil.copytree(cat[name]['path'], dst, symlinks=True)
+    return [f'已复制到 {dst.replace(H, "~")}（优先于 vendor/）'] + sync()
+
+
+def _has_skill(d):
+    return any('SKILL.md' in fs for _, _, fs in os.walk(d))
+
+
+def _purge_lock(names):
+    """Drop skills from ~/.agents/.skill-lock.json so they won't be re-tracked."""
+    try:
+        data = json.load(open(LOCK))
+    except (OSError, ValueError):
+        return
+    skills = data.get('skills') or {}
+    changed = False
+    for n in names:
+        if n in skills:
+            del skills[n]
+            changed = True
+    if not changed:
+        return
+    data['skills'] = skills
+    tmp = LOCK + '.tmp'
+    json.dump(data, open(tmp, 'w'), indent=2, ensure_ascii=False)
+    os.replace(tmp, LOCK)
+
+
+def remove_skills(names):
+    cat, log, packs_to_check = catalog(), [], set()
+    removed = []
+    for name in names:
+        if name not in cat:
+            continue
+        info = cat[name]
+        p = info['path']
+        if info['pack']:
+            base = MINE if info['origin'] == 'mine' else VENDOR
+            packs_to_check.add(f'{base}/{info["pack"]}')
+        if os.path.exists(p):
+            trash(p)
+            log.append(f'已移入回收站: {p.replace(H, "~")}')
+            removed.append(name)
+    for pd in sorted(packs_to_check):
+        if os.path.isdir(pd) and not _has_skill(pd):
+            trash(pd)
+            log.append(f'空组目录已移入回收站: {pd.replace(H, "~")}')
+    if removed:
+        _purge_lock(removed)
+    return log + sync()
+
+
+def remove(name):
+    if name not in catalog():
+        sys.exit(f'找不到 skill: {name}')
+    return remove_skills([name])
+
+
+def doctor():
+    s, (cat, conflicts), issues = load_state(), catalog_with_conflicts(), []
+    for origin, n, p1, p2 in conflicts:
+        issues.append(f'[{origin}] 重名冲突 {n}: {p1.replace(H, "~")} vs {p2.replace(H, "~")}')
+    for a, (label, d) in AGENTS.items():
+        for n, kind in scan(a).items():
+            if kind == 'broken':
+                issues.append(f'[{label}] 失效软链: {n}')
+            elif kind == 'native' and n not in NATIVE_ALLOWED:
+                issues.append(f'[{label}] 原生目录（不受管理）: {n}')
+            elif kind == 'external':
+                issues.append(f'[{label}] 指向仓库外的软链: {n} -> {os.path.realpath(f"{d}/{n}")}')
+        for n in s['agents'][a]:
+            if n not in cat:
+                issues.append(f'[{label}] 已启用但仓库里不存在: {n}')
+    for n, v in cat.items():
+        if not v['desc']:
+            issues.append(f'[仓库] {n} 缺少 description')
+    if os.path.isdir(STAGING) and any(not x.startswith('.') for x in os.listdir(STAGING)):
+        issues.append('[~/.agents/skills] 有未收编的内容，运行 skillctl sync')
+    grok = f'{H}/.grok/config.toml'
+    if os.path.exists(grok) and 'skills = false' not in open(grok).read():
+        issues.append('[Grok] 仍会额外读取 ~/.claude/skills 和 ~/.cursor/skills（compat 未关闭）')
+    return issues
+
+
+def pack(agent):
+    cat, s = catalog(), load_state()
+    out = f'{DIST}/{agent}'
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    for n in s['agents'][agent]:
+        if n not in cat:
+            continue
+        src = cat[n]['path']
+        with zipfile.ZipFile(f'{out}/{n}.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+            for root, dirs, files in os.walk(src):
+                dirs[:] = [x for x in dirs if x not in ('.git', 'node_modules')]
+                for f in files:
+                    if f != '.DS_Store':
+                        fp = os.path.join(root, f)
+                        z.write(fp, os.path.join(n, os.path.relpath(fp, src)))
+    return out
+
+
+# ---------------------------------------------------------------- updates
+def load_lock():
+    try:
+        return json.load(open(LOCK)).get('skills', {})
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def normalize_repo_url(url):
+    """Turn git remotes / *.git into a browseable https URL."""
+    if not url:
+        return ''
+    u = url.strip()
+    if u.startswith('git@'):
+        # git@github.com:owner/repo.git
+        host, _, path = u.partition(':')
+        host = host.split('@', 1)[-1]
+        path = path.removesuffix('.git').lstrip('/')
+        return f'https://{host}/{path}' if host and path else ''
+    if u.startswith('ssh://git@'):
+        rest = u[len('ssh://git@'):].removesuffix('.git')
+        return f'https://{rest}' if rest else ''
+    if u.startswith(('http://', 'https://')):
+        return u.removesuffix('.git')
+    return u
+
+
+def _git_origin(path):
+    if not path or not os.path.isdir(path):
+        return ''
+    try:
+        r = subprocess.run(
+            ['git', '-C', path, 'remote', 'get-url', 'origin'],
+            capture_output=True, text=True, timeout=3,
+        )
+        if r.returncode == 0:
+            return normalize_repo_url(r.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ''
+
+
+def resolve_repo_url(name, meta, lock_entry=None, pack_remote_cache=None):
+    """Prefer skill-lock sourceUrl, then owner/repo, then pack git origin."""
+    e = lock_entry or {}
+    url = normalize_repo_url(e.get('sourceUrl') or '')
+    if url:
+        return url
+    src = (e.get('source') or '').strip()
+    st = e.get('sourceType') or 'github'
+    if src and '/' in src and st == 'github':
+        return f'https://github.com/{src}'
+    pack = meta.get('pack')
+    origin = meta.get('origin')
+    if pack and origin:
+        cache = pack_remote_cache if pack_remote_cache is not None else {}
+        key = f'{origin}/{pack}'
+        if key not in cache:
+            cache[key] = _git_origin(f'{STORE}/{key}')
+        return cache[key] or ''
+    # standalone skill directory may itself be a clone
+    return _git_origin(meta.get('path') or '')
+
+
+def _github_token():
+    for key in ('GITHUB_TOKEN', 'GH_TOKEN'):
+        if os.environ.get(key):
+            return os.environ[key]
+    try:
+        r = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True, timeout=5)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
+
+
+def _github_get(url):
+    headers = {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'skillctl',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+    token = _github_token()
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        return json.load(resp)
+
+
+def _fetch_repo_tree(owner_repo, ref=None):
+    """Return GitHub recursive tree payload, or None on failure."""
+    branches = [ref] if ref else ['HEAD', 'main', 'master']
+    last_err = None
+    for branch in branches:
+        if not branch:
+            continue
+        url = f'https://api.github.com/repos/{owner_repo}/git/trees/{branch}?recursive=1'
+        try:
+            data = _github_get(url)
+            if data.get('tree'):
+                return data
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (404, 422):
+                continue
+            if e.code == 403:
+                break
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            last_err = e
+            break
+    return None
+
+
+def _folder_hash_from_tree(tree, skill_path):
+    folder = skill_path.replace('\\', '/')
+    if folder.lower().endswith('/skill.md'):
+        folder = folder[:-9]
+    elif folder.lower().endswith('skill.md'):
+        folder = folder[:-8]
+    folder = folder.rstrip('/')
+    if not folder:
+        return tree.get('sha')
+    for e in tree.get('tree', []):
+        if e.get('type') == 'tree' and e.get('path') == folder:
+            return e.get('sha')
+    return None
+
+
+def _git(cwd, *args, timeout=60):
+    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, timeout=timeout)
+
+
+def _vendor_git_packs():
+    """{pack_dir: [skill_name, ...]} for vendor packs that are git checkouts."""
+    out = {}
+    if not os.path.isdir(VENDOR):
+        return out
+    for name in sorted(os.listdir(VENDOR)):
+        p = f'{VENDOR}/{name}'
+        if not os.path.isdir(p) or not os.path.isdir(f'{p}/.git'):
+            continue
+        skills = []
+        for root, dirs, files in os.walk(p):
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d != 'node_modules']
+            if 'SKILL.md' in files:
+                skills.append(os.path.basename(root))
+                dirs[:] = []
+        if skills:
+            out[p] = sorted(set(skills))
+    return out
+
+
+def _git_upstream_rev(pack_dir):
+    for cand in ('@{u}', 'origin/HEAD', 'origin/main', 'origin/master'):
+        r = _git(pack_dir, 'rev-parse', cand)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    return None
+
+
+def _git_remote_skill_names(pack_dir):
+    """Skill folder basenames that still exist at the upstream revision."""
+    rev = _git_upstream_rev(pack_dir)
+    if not rev:
+        return None
+    r = _git(pack_dir, 'ls-tree', '-r', '--name-only', rev)
+    if r.returncode != 0:
+        return None
+    names = set()
+    for line in r.stdout.splitlines():
+        path = line.replace('\\', '/').strip()
+        if path.endswith('/SKILL.md'):
+            names.add(path.rsplit('/', 2)[-2])
+        elif path == 'SKILL.md':
+            names.add(os.path.basename(pack_dir))
+    return names
+
+
+def _check_git_pack(pack_dir):
+    """Return (status, detail) for a git vendor pack: outdated|current|error."""
+    try:
+        fetch = _git(pack_dir, 'fetch', '--quiet', '--prune', timeout=90)
+        if fetch.returncode != 0:
+            return 'error', (fetch.stderr or fetch.stdout or 'git fetch failed').strip()[:200]
+        head = _git(pack_dir, 'rev-parse', 'HEAD')
+        if head.returncode != 0:
+            return 'error', '无法读取 HEAD'
+        local = head.stdout.strip()
+        upstream = _git_upstream_rev(pack_dir)
+        if not upstream:
+            return 'error', '没有上游分支'
+        if local == upstream:
+            return 'current', local[:12]
+        behind = _git(pack_dir, 'rev-list', '--count', f'{local}..{upstream}')
+        n = behind.stdout.strip() if behind.returncode == 0 else '?'
+        return 'outdated', f'{local[:12]} → {upstream[:12]}（落后 {n}）'
+    except subprocess.TimeoutExpired:
+        return 'error', 'git fetch 超时'
+    except OSError as e:
+        return 'error', str(e)
+
+
+def outdated(names=None):
+    """Detect updates. Returns {checked_at, items:[{name,status,via,source,detail,pack}] }."""
+    want = set(names) if names else None
+    cat = catalog()
+    locks = load_lock()
+    items = {}
+
+    def put(name, status, via, source='', detail='', pack=None):
+        if want is not None and name not in want:
+            return
+        if name not in cat:
+            return
+        items[name] = {
+            'name': name, 'status': status, 'via': via,
+            'source': source or cat[name].get('source', ''),
+            'detail': detail, 'pack': pack or cat[name].get('pack'),
+            'origin': cat[name]['origin'],
+        }
+
+    # mine/ forks are never auto-updated
+    for n, v in cat.items():
+        if want is not None and n not in want:
+            continue
+        if v['origin'] == 'mine':
+            put(n, 'skip', 'mine', detail='已在 mine/，跳过自动更新')
+
+    # lock-tracked GitHub skills (vendor only)
+    by_source = defaultdict(list)
+    for n, entry in locks.items():
+        if n not in cat or cat[n]['origin'] != 'vendor':
+            continue
+        if want is not None and n not in want:
+            continue
+        if not entry.get('skillFolderHash') or not entry.get('skillPath'):
+            put(n, 'skip', 'lock', entry.get('source', ''), 'lock 缺少 hash/path，无法检测')
+            continue
+        st = entry.get('sourceType') or 'github'
+        if st != 'github':
+            put(n, 'skip', 'lock', entry.get('source', ''), f'不支持的源类型: {st}')
+            continue
+        source = entry.get('source') or ''
+        if '/' not in source:
+            put(n, 'skip', 'lock', source, '无效的 GitHub source')
+            continue
+        by_source[(source, entry.get('ref') or '')].append((n, entry))
+
+    for (source, ref), group in sorted(by_source.items()):
+        tree = _fetch_repo_tree(source, ref or None)
+        if not tree:
+            for n, entry in group:
+                put(n, 'error', 'lock', source, '无法拉取远程 tree（网络或 API 限流）')
+            continue
+        for n, entry in group:
+            latest = _folder_hash_from_tree(tree, entry['skillPath'])
+            if not latest:
+                put(n, 'removed', 'lock', source, '上游已下架（远程路径不存在）')
+                continue
+            cur = entry['skillFolderHash']
+            if latest.lower() != cur.lower():
+                put(n, 'outdated', 'lock', source, f'{cur[:12]} → {latest[:12]}')
+            else:
+                put(n, 'current', 'lock', source, cur[:12])
+
+    # vendor git packs (e.g. anthropic-skills)
+    covered = set(items)
+    for pack_dir, skill_names in _vendor_git_packs().items():
+        pack_name = os.path.basename(pack_dir)
+        targets = [n for n in skill_names if n in cat and cat[n]['origin'] == 'vendor'
+                   and (want is None or n in want)]
+        # skip if every target already has a lock-based result
+        targets = [n for n in targets if n not in covered or items[n]['status'] == 'skip']
+        if not targets and want is not None:
+            continue
+        if not any(n in cat and cat[n]['origin'] == 'vendor' and (want is None or n in want)
+                   for n in skill_names):
+            continue
+        status, detail = _check_git_pack(pack_dir)
+        remote_names = _git_remote_skill_names(pack_dir) if status != 'error' else None
+        for n in skill_names:
+            if n not in cat or cat[n]['origin'] != 'vendor':
+                continue
+            if want is not None and n not in want:
+                continue
+            if n in items and items[n]['via'] == 'lock' and items[n]['status'] in (
+                    'outdated', 'current', 'error', 'removed'):
+                continue
+            if remote_names is not None and n not in remote_names:
+                put(n, 'removed', 'git', pack_name, '上游仓库已删除该 skill', pack=pack_name)
+                continue
+            put(n, status, 'git', pack_name, detail, pack=pack_name)
+
+    # remaining vendor skills with no tracker
+    for n, v in cat.items():
+        if want is not None and n not in want:
+            continue
+        if v['origin'] != 'vendor' or n in items:
+            continue
+        put(n, 'skip', 'none', v.get('source', ''), '无远程追踪（不在 lock，也不是 git 仓库）')
+
+    order = {'removed': 0, 'outdated': 1, 'error': 2, 'skip': 3, 'current': 4}
+    ranked = sorted(items.values(), key=lambda x: (order.get(x['status'], 9), x['source'], x['name']))
+    return {
+        'checked_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'counts': {
+            'outdated': sum(1 for x in ranked if x['status'] == 'outdated'),
+            'removed': sum(1 for x in ranked if x['status'] == 'removed'),
+            'current': sum(1 for x in ranked if x['status'] == 'current'),
+            'skip': sum(1 for x in ranked if x['status'] == 'skip'),
+            'error': sum(1 for x in ranked if x['status'] == 'error'),
+        },
+        'items': ranked,
+    }
+
+
+def update_skills(names=None, check_first=True):
+    """Update outdated skills, delete upstream-removed ones, then sync."""
+    log = []
+    report = outdated(names) if check_first else None
+    removed_done = []
+    if check_first:
+        targets = [x for x in report['items'] if x['status'] == 'outdated']
+        to_remove = [x for x in report['items'] if x['status'] == 'removed']
+        if names:
+            named = set(names)
+            targets = [x for x in targets if x['name'] in named]
+            to_remove = [x for x in to_remove if x['name'] in named]
+            actionable = {x['name'] for x in targets} | {x['name'] for x in to_remove}
+            for n in sorted(named - actionable):
+                info = next((x for x in report['items'] if x['name'] == n), None)
+                if info and info['status'] == 'current':
+                    log.append(f'已是最新: {n}')
+                elif info and info['status'] == 'skip':
+                    log.append(f'跳过 {n}: {info["detail"]}')
+                elif info:
+                    log.append(f'无法更新 {n}: {info["detail"]}')
+                else:
+                    log.append(f'找不到: {n}')
+        if not targets and not to_remove:
+            return {'log': log or ['没有可更新或需清理的 skill'], 'report': report,
+                    'updated': [], 'removed': []}
+    else:
+        if not names:
+            return {'log': ['请指定要更新的 skill 名称'], 'report': None,
+                    'updated': [], 'removed': []}
+        targets = [{'name': n, 'via': 'lock'} for n in names]
+        to_remove = []
+
+    # Upstream-removed: delete local copies + agent links (+ lock entries)
+    lock_removed = sorted({x['name'] for x in to_remove if x.get('via') == 'lock'})
+    git_removed = [x for x in to_remove if x.get('via') == 'git']
+    if lock_removed:
+        log.append(f'上游已下架，删除本地 {len(lock_removed)} 个…')
+        log.extend(remove_skills(lock_removed))
+        removed_done.extend(lock_removed)
+
+    lock_names = sorted({t['name'] for t in targets if t.get('via') == 'lock'})
+    git_packs = {}
+    for t in targets:
+        if t.get('via') == 'git':
+            pack = t.get('pack') or t.get('source')
+            if pack:
+                git_packs.setdefault(f'{VENDOR}/{pack}', []).append(t['name'])
+    # git-removed skills are cleaned by pulling the pack
+    for t in git_removed:
+        pack = t.get('pack') or t.get('source')
+        if pack:
+            git_packs.setdefault(f'{VENDOR}/{pack}', []).append(t['name'])
+
+    updated = []
+
+    if lock_names:
+        log.append(f'通过 npx skills update 更新 {len(lock_names)} 个…')
+        cmd = ['npx', '--yes', 'skills', 'update', *lock_names, '-g', '-y']
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=H)
+            out = ((r.stdout or '') + (r.stderr or '')).strip()
+            out = re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
+            out = re.sub(r'[\r\|◐◓◑◒◇]+', '', out)
+            if r.returncode == 0:
+                updated.extend(lock_names)
+                log.append(f'✓ skills update 完成（{len(lock_names)}）')
+            else:
+                log.append(f'✗ skills update 失败 (exit {r.returncode})')
+            if out:
+                lines = [ln.strip() for ln in out.splitlines() if ln.strip()][-12:]
+                log.extend(lines)
+        except subprocess.TimeoutExpired:
+            log.append('✗ skills update 超时')
+        except OSError as e:
+            log.append(f'✗ 无法运行 npx skills: {e}')
+
+    for pack_dir, skill_names in sorted(git_packs.items()):
+        pack = os.path.basename(pack_dir)
+        if not os.path.isdir(f'{pack_dir}/.git'):
+            log.append(f'✗ {pack}: 不是 git 仓库')
+            continue
+        log.append(f'git pull {pack}…')
+        try:
+            r = _git(pack_dir, 'pull', '--ff-only', timeout=120)
+            if r.returncode == 0:
+                updated.extend(skill_names)
+                detail = (r.stdout or r.stderr or 'ok').strip().splitlines()
+                log.append(f'✓ {pack}: ' + (detail[-1] if detail else '已更新'))
+            else:
+                log.append(f'✗ {pack}: {(r.stderr or r.stdout or "pull failed").strip()[:200]}')
+        except subprocess.TimeoutExpired:
+            log.append(f'✗ {pack}: git pull 超时')
+
+    # After git pull, anything still present but marked removed → trash
+    still_gone = [x['name'] for x in git_removed if x['name'] in catalog()]
+    if still_gone:
+        log.append(f'git pull 后仍残留的已下架 skill，移入回收站: {", ".join(still_gone)}')
+        log.extend(remove_skills(still_gone))
+        removed_done.extend(still_gone)
+    else:
+        for x in git_removed:
+            if x['name'] not in catalog():
+                removed_done.append(x['name'])
+
+    sync_log = sync()
+    if sync_log:
+        log.append('--- sync ---')
+        log.extend(sync_log)
+    else:
+        log.append('sync: 已是最新')
+
+    return {
+        'log': log,
+        'report': report,
+        'updated': sorted(set(updated) - set(removed_done)),
+        'removed': sorted(set(removed_done)),
+    }
+
+
+# ---------------------------------------------------------------- web panel
+def api_data(update_info=None):
+    s, cat = load_state(), catalog()
+    lock, pack_remotes = load_lock(), {}
+    agents = []
+    for a, (label, d) in AGENTS.items():
+        sc = scan(a)
+        agents.append({'id': a, 'label': label, 'dir': d.replace(H, '~') if d else None,
+                       'enabled': [n for n in s['agents'][a] if n in cat],
+                       'native': sorted(n for n, k in sc.items() if k in ('native', 'external'))})
+    skills = []
+    for n, v in cat.items():
+        repo = resolve_repo_url(n, v, lock.get(n), pack_remotes)
+        skills.append({
+            'name': n, 'desc': v['desc'], 'origin': v['origin'], 'source': v['source'],
+            'pack': v['pack'], 'path': v['path'].replace(H, '~'),
+            'repoUrl': repo or None,
+        })
+    data = {'agents': agents, 'skills': skills}
+    if update_info is not None:
+        data['updates'] = update_info
+    elif s.get('updates'):
+        data['updates'] = s['updates']
+    return data
+
+
+def save_update_report(report):
+    s = load_state()
+    s['updates'] = report
+    save_state(s)
+    return report
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype='application/json'):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype + '; charset=utf-8')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == '/':
+            self.send(200, open(PANEL, 'rb').read(), 'text/html')
+        elif self.path == '/api/data':
+            sync()
+            self.send(200, api_data())
+        else:
+            self.send(404, {'error': 'not found'})
+
+    def do_POST(self):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+            s = load_state()
+            if self.path == '/api/set':  # {agent, skills: [...], on: bool}
+                cur = set(s['agents'][body['agent']])
+                cur = cur | set(body['skills']) if body['on'] else cur - set(body['skills'])
+                s['agents'][body['agent']] = list(cur)
+                sync(s)
+                self.send(200, api_data())
+            elif self.path == '/api/delete':  # {skills: [...]}
+                names = body.get('skills') or []
+                log = remove_skills(names)
+                self.send(200, {'log': log, 'data': api_data()})
+            elif self.path == '/api/outdated':  # optional {skills: [...]}
+                names = body.get('skills') or None
+                report = save_update_report(outdated(names))
+                self.send(200, {'report': report, 'data': api_data(report)})
+            elif self.path == '/api/update':  # {skills: [...] } or {all: true}
+                names = body.get('skills') or None
+                if body.get('all'):
+                    names = None
+                result = update_skills(names)
+                report = save_update_report(outdated(names))
+                self.send(200, {'log': result['log'], 'updated': result.get('updated', []),
+                                'removed': result.get('removed', []),
+                                'data': api_data(report)})
+            elif self.path == '/api/pack':
+                out = pack(body['agent'])
+                subprocess.run(['open', out])
+                self.send(200, {'path': out})
+            else:
+                self.send(404, {'error': 'not found'})
+        except Exception as e:
+            self.send(500, {'error': str(e)})
+
+
+def ui():
+    srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    url = f'http://127.0.0.1:{PORT}'
+    print(f'Skill 管理面板: {url}   (Ctrl+C 退出)')
+    if '--no-open' not in sys.argv:
+        subprocess.run(['open', url])
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def _print_outdated(report):
+    c = report['counts']
+    print(f"检查于 {report['checked_at']}  ·  "
+          f"可更新 {c['outdated']} · 已下架 {c.get('removed', 0)} · "
+          f"最新 {c['current']} · 跳过 {c['skip']} · 错误 {c['error']}")
+    for x in report['items']:
+        if x['status'] == 'current' and '--all' not in sys.argv:
+            continue
+        mark = {'outdated': '↑', 'removed': '×', 'current': '✓', 'skip': '·', 'error': '✗'}.get(x['status'], '?')
+        print(f"  {mark} {x['name']:<36} {x['status']:<9} {x['via']:<4}  {x['detail']}")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else 'ui'
+    if cmd == 'ui':
+        ui()
+    elif cmd == 'sync':
+        print('\n'.join(sync()) or '已是最新')
+    elif cmd == 'outdated':
+        names = [a for a in sys.argv[2:] if not a.startswith('-')] or None
+        report = save_update_report(outdated(names))
+        _print_outdated(report)
+        c = report['counts']
+        sys.exit(0 if c['outdated'] == 0 and c.get('removed', 0) == 0 and c['error'] == 0 else 1)
+    elif cmd == 'update':
+        names = [a for a in sys.argv[2:] if not a.startswith('-')] or None
+        result = update_skills(names)
+        print('\n'.join(result['log']))
+        if result.get('updated'):
+            print(f"\n已更新: {', '.join(result['updated'])}")
+        if result.get('removed'):
+            print(f"已删除下架: {', '.join(result['removed'])}")
+        if result.get('updated') or result.get('removed'):
+            save_update_report(outdated())
+        c = (result.get('report') or {}).get('counts') or {}
+        ok = bool(result.get('updated') or result.get('removed')
+                  or (c.get('outdated', 0) == 0 and c.get('removed', 0) == 0))
+        sys.exit(0 if ok else 1)
+    elif cmd == 'doctor':
+        issues = doctor()
+        print('\n'.join(issues) if issues else '✓ 没有问题')
+    elif cmd == 'ls':
+        s = load_state()
+        for a in ([sys.argv[2]] if len(sys.argv) > 2 else AGENTS):
+            print(f'== {AGENTS[a][0]} ({len(s["agents"][a])})')
+            print('  ' + ', '.join(s['agents'][a]))
+    elif cmd == 'fork' and len(sys.argv) > 2:
+        for name in sys.argv[2:]:
+            print('\n'.join(fork_skill(name)))
+    elif cmd == 'rm' and len(sys.argv) > 2:
+        for name in sys.argv[2:]:
+            print('\n'.join(remove(name)))
+    elif cmd == 'pack':
+        print(pack(sys.argv[2]))
+    else:
+        print(__doc__)
+
+
+if __name__ == '__main__':
+    main()
