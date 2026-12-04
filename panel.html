@@ -44,12 +44,14 @@
   .rail {
     width: 208px;
     flex: 0 0 208px;
+    min-height: 0;
     background: var(--surface);
     border-right: 1px solid var(--line);
     padding: 20px 10px 16px;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .brand {
     padding: 0 10px 16px;
@@ -84,6 +86,168 @@
     color: var(--muted);
     padding: 14px 10px 6px;
     letter-spacing: 0.02em;
+  }
+  .sec-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 14px 4px 6px 10px;
+  }
+  .sec-row .sec-label {
+    padding: 0;
+  }
+  .sec-manage {
+    flex-shrink: 0;
+    height: 22px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sec-manage:hover,
+  .sec-manage[aria-expanded="true"] {
+    background: #F3F3F1;
+    color: var(--ink);
+  }
+  .nav-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 1px;
+  }
+  .nav-row .nav-btn {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+  .nav-sw {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .nav-sw:hover { background: #F3F3F1; }
+  .nav-sw .sw {
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: #D4D4D0;
+    position: relative;
+    transition: background .15s;
+  }
+  .nav-sw .sw::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.18);
+    transition: transform .15s;
+  }
+  .nav-sw[aria-checked="true"] .sw {
+    background: var(--brand);
+  }
+  .nav-sw[aria-checked="true"] .sw::after {
+    transform: translateX(12px);
+  }
+  .rail-empty {
+    padding: 8px 10px 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .rail-fold {
+    width: 100%;
+    min-height: 28px;
+    margin: 4px 0 2px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .rail-fold:hover { background: #F3F3F1; color: var(--ink); }
+  .rail-fold .chev {
+    flex-shrink: 0;
+    font-size: 10px;
+    opacity: 0.7;
+  }
+  .rail-fold-body {
+    padding-bottom: 2px;
+  }
+  .rail-fold-body .nav-btn {
+    opacity: 0.82;
+  }
+  .nav-btn .cnt.warn {
+    color: #C2410C;
+    font-weight: 650;
+  }
+  .nav-btn.active .cnt.warn { color: #C2410C; }
+  .issue-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 14px;
+    align-items: start;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .issue-row:first-child { border-top: 0; }
+  .issue-kind {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    background: #FEF3C7;
+    color: #92400E;
+  }
+  .issue-kind.broken,
+  .issue-kind.conflict,
+  .issue-kind.missing { background: var(--danger-bg); color: var(--danger); }
+  .issue-kind.external,
+  .issue-kind.native { background: #EEF2FF; color: #3730A3; }
+  .issue-kind.staging,
+  .issue-kind.grok_compat { background: var(--brand-soft); color: var(--brand); }
+  .issue-title {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .issue-meta {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    word-break: break-all;
+  }
+  .issue-hint {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #333;
+    line-height: 1.4;
   }
   .nav-btn {
     width: 100%;
@@ -132,6 +296,7 @@
   .groups-col {
     width: 280px;
     flex: 0 0 280px;
+    min-height: 0;
     border-right: 1px solid var(--line);
     padding: 18px 12px 12px;
     display: flex;
@@ -246,12 +411,19 @@
   .detail {
     flex: 1;
     min-width: 0;
-    overflow-y: auto;
-    padding: 28px 36px 48px;
+    min-height: 0; /* allow nested flex child to shrink and scroll */
+    overflow: hidden;
+    padding: 28px 36px 20px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
     background: var(--bg);
+  }
+  .detail > .hero,
+  .detail > .update-bar,
+  .detail > .note,
+  .detail > .filter-bar {
+    flex-shrink: 0;
   }
   .hero {
     display: flex;
@@ -347,14 +519,27 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Skill list — linear, not card grid */
+  /* Skill list — linear, not card grid; owns vertical scroll.
+     flex-basis 0 (not auto) so content height can't blow past the pane after re-render. */
   .list {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 0; /* force flex item to take remaining space in column layouts */
     display: flex;
     flex-direction: column;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 10px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .detail > .empty {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 0;
+    overflow-y: auto;
   }
   .row {
     display: grid;
@@ -385,6 +570,78 @@
     color: var(--muted);
   }
   .row-status.on { color: var(--on); font-weight: 600; }
+  .agent-matrix {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-top: 6px;
+  }
+  .agent-dot {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: #F3F3F1;
+    color: #A3A3A3;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.55;
+    transition: opacity .12s, background .12s, color .12s, border-color .12s;
+  }
+  .agent-dot .ico,
+  .agent-dot .ico-logo {
+    width: 14px;
+    height: 14px;
+  }
+  .agent-dot:hover {
+    opacity: 0.9;
+    border-color: var(--line-strong);
+  }
+  .agent-dot.on {
+    opacity: 1;
+    color: inherit;
+    background: var(--on-soft);
+    border-color: #99D4CC;
+  }
+  .agent-dot.on:hover {
+    border-color: var(--on);
+  }
+  .agent-dot:focus-visible {
+    outline: none;
+    box-shadow: var(--focus);
+  }
+  .matrix-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .matrix-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .matrix-legend-item .ico,
+  .matrix-legend-item .ico-logo {
+    width: 13px;
+    height: 13px;
+  }
+  .matrix-legend .hint {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+  }
   .badge-up, .badge-rm {
     display: inline-flex;
     align-items: center;
@@ -616,17 +873,70 @@
 
 <script>
 const GLOBAL = '__global__';
+const HEALTH = '__health__';
 const SEARCH_ALL = '__search_all__';
+const ISSUE_LABELS = {
+  conflict: '重名冲突',
+  broken: '失效软链',
+  native: '原生目录',
+  external: '外部软链',
+  missing: '缺失源码',
+  no_desc: '缺描述',
+  staging: '未收编',
+  grok_compat: 'Grok 兼容',
+};
 let D = null;
+let doctorData = null;
 let curAgent = localStorage.getItem('agent') || GLOBAL;
 let curGroup = localStorage.getItem('group') || '';
 let originFilter = 'all';
 let statusFilter = 'all';
+let healthFilter = localStorage.getItem('healthFilter') || 'all';
 let visibleGroupsMap = {};
 let busy = false;
 let busyLabel = '';
 let progressTimer = null;
 let progressStartedAt = 0;
+let managingRail = localStorage.getItem('railManage') === '1';
+let unusedRailOpen = localStorage.getItem('railUnusedOpen') === '1';
+const RAIL_VIS_KEY = 'railAgentVisible';
+let savedScroll = { list: 0, groups: 0 };
+
+function loadRailVisibility() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RAIL_VIS_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+let railVisibility = loadRailVisibility();
+
+function agentEnabledCount(id) {
+  const a = (D && D.agents || []).find(x => x.id === id);
+  return a ? (a.enabled || []).length : 0;
+}
+
+function agentVisibilityPref(id) {
+  return Object.prototype.hasOwnProperty.call(railVisibility, id) ? !!railVisibility[id] : null;
+}
+
+function isUnusedAgent(a) {
+  return !(a.enabled || []).length;
+}
+
+/** Explicit pref wins; otherwise enabled=0 tools stay hidden from 常用. */
+function isAgentVisible(id) {
+  const pref = agentVisibilityPref(id);
+  if (pref !== null) return pref;
+  return agentEnabledCount(id) > 0;
+}
+
+function setAgentVisible(id, on) {
+  railVisibility[id] = !!on;
+  localStorage.setItem(RAIL_VIS_KEY, JSON.stringify(railVisibility));
+}
 
 const $ = s => document.querySelector(s);
 const esc = s => (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -684,9 +994,44 @@ function removedMap() {
   return map;
 }
 
+async function loadDoctor() {
+  try {
+    doctorData = await (await fetch('/api/doctor')).json();
+  } catch {
+    doctorData = { ok: false, total: 0, counts: {}, issues: [], error: true };
+  }
+}
+
 async function load() {
-  D = await (await fetch('/api/data')).json();
+  const [data] = await Promise.all([
+    fetch('/api/data').then(r => r.json()),
+    loadDoctor(),
+  ]);
+  D = data;
   render();
+}
+
+async function runSync() {
+  if (busy) return;
+  busy = true;
+  busyLabel = '同步中';
+  render();
+  showProgress('正在同步…', '收编 ~/.agents/skills 并重建各 AI 软链');
+  try {
+    const res = await fetch('/api/sync', { method: 'POST', body: '{}' });
+    const data = await res.json();
+    if (!res.ok) { toast('同步失败：' + (data.error || res.status)); return; }
+    D = data.data;
+    doctorData = data.doctor || doctorData;
+    toast((data.log && data.log.length) ? data.log.join(' · ') : '已是最新');
+  } catch (e) {
+    toast('同步失败：' + e.message);
+  } finally {
+    hideProgress();
+    busy = false;
+    busyLabel = '';
+    render();
+  }
 }
 
 async function checkUpdates() {
@@ -763,14 +1108,17 @@ async function runUpdate(skills, label) {
   }
 }
 
-async function setSkills(skills, on) {
+async function setSkills(skills, on, agentId) {
   if (!skills.length) return;
-  const res = await fetch('/api/set', { method: 'POST', body: JSON.stringify({ agent: curAgent, skills, on }) });
+  const agent = agentId || curAgent;
+  if (agent === GLOBAL || agent === HEALTH) return;
+  const res = await fetch('/api/set', { method: 'POST', body: JSON.stringify({ agent, skills, on }) });
   const data = await res.json();
   if (!res.ok) { toast('操作失败：' + (data.error || res.status)); render(); return; }
   D = data;
   render();
-  toast(`${on ? '已开启' : '已关闭'} ${skills.length} 个 skill`);
+  const label = shortAgentLabel((D.agents.find(a => a.id === agent) || {}).label || agent);
+  toast(`${label} · ${on ? '已开启' : '已关闭'} ${skills.length} 个`);
 }
 
 async function deleteSkills(skills, label) {
@@ -799,12 +1147,47 @@ function shortAgentLabel(label) {
 }
 
 function buildUsedMap() {
+  // name -> [{ id, label }]
   const map = {};
   D.agents.forEach(a => {
     const short = shortAgentLabel(a.label);
-    a.enabled.forEach(n => (map[n] = map[n] || []).push(short));
+    a.enabled.forEach(n => (map[n] = map[n] || []).push({ id: a.id, label: short }));
   });
   return map;
+}
+
+/** Agents shown in the global enablement matrix.
+ *  Respects left-rail visibility; skips unused tools (0 skills enabled). */
+function matrixAgents() {
+  const usable = D.agents.filter(a => isAgentVisible(a.id) && (a.enabled || []).length > 0);
+  if (usable.length) return usable;
+  // Fallback if everything is unused: keep visible agents so matrix isn't blank
+  const shown = D.agents.filter(a => isAgentVisible(a.id));
+  return shown.length ? shown : D.agents.slice();
+}
+
+function renderAgentMatrix(skillName, agents) {
+  return `<div class="agent-matrix" role="group" aria-label="各 AI 启用状态">
+    ${agents.map(a => {
+      const on = (a.enabled || []).includes(skillName);
+      const short = shortAgentLabel(a.label);
+      return `<button type="button"
+        class="agent-dot ${on ? 'on' : ''}"
+        data-mx-agent="${esc(a.id)}"
+        data-mx-skill="${esc(skillName)}"
+        title="${esc(short)} · ${on ? '已开启（点击关闭）' : '未开启（点击开启）'}"
+        aria-pressed="${on ? 'true' : 'false'}"
+        aria-label="${esc(short)} ${on ? '已开启' : '未开启'}">${agentIcon(a.id)}</button>`;
+    }).join('')}
+  </div>`;
+}
+
+function renderMatrixLegend(agents) {
+  if (!agents.length) return '';
+  return `<div class="matrix-legend">
+    ${agents.map(a => `<span class="matrix-legend-item">${agentIcon(a.id)}<span>${esc(shortAgentLabel(a.label))}</span></span>`).join('')}
+    <span class="hint">亮 = 已开 · 灰 = 未开 · 点击切换</span>
+  </div>`;
 }
 
 function originLabel(origin) {
@@ -888,8 +1271,11 @@ function buildGroups(q) {
   return sorted;
 }
 
-function logo(path, { viewBox = '0 0 24 24', color = 'currentColor' } = {}) {
-  return `<svg class="ico ico-logo" width="18" height="18" viewBox="${viewBox}" aria-hidden="true"><path fill="${color}" d="${path}"/></svg>`;
+function logo(path, { viewBox = '0 0 24 24', color = 'currentColor', rule } = {}) {
+  const paths = Array.isArray(path) ? path : [path];
+  const fr = rule ? ` fill-rule="${rule}"` : '';
+  const body = paths.map(d => `<path fill="${color}"${fr} d="${d}"/>`).join('');
+  return `<svg class="ico ico-logo" width="18" height="18" viewBox="${viewBox}" aria-hidden="true">${body}</svg>`;
 }
 
 /* Brand marks for identification only; trademarks belong to their owners. */
@@ -907,6 +1293,20 @@ const ICONS = {
   grok: logo('M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815', { color: '#0A0A0A' }),
   // Google Antigravity official one-color mark
   antigravity: logo('M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z', { viewBox: '0 0 180 180', color: '#3186FF' }),
+  // TRAE (Simple Icons)
+  trae: logo('M24 20.5H3.5V17H0V3.5h24ZM3.5 17h17V7h-17Zm8.5-5-2.5 2.5L7 12l2.5-2.5Zm7 0-2.5 2.5L14 12l2.5-2.5z', { color: '#32F08C' }),
+  // CodeBuddy (Simple Icons)
+  codebuddy: logo('M18.636.289a1 1 0 0 0-.11 0c-.18.01-.195.02-.442.24-.716.636-1.722 2.546-2.703 5.137l-.274.72-.499.16c-1.554.498-2.934 1.128-4.157 1.893-1.174.73-1.81 1.207-2.768 2.056l-.578.51-.262-.045c-2.528-.447-4.8-.612-5.843-.43-.414.077-.757.216-.862.35-.092.12-.138.263-.138.474 0 .182.034.414.098.727.265 1.236.952 2.854 2.035 4.78l.7 1.236-.023.466c-.027.499 0 1.27.06 1.793.036.319.031.327-.135.516-.565.647-.708 1.676-.408 2.84h5.364l-.33-.57c-.64-1.108-.96-1.663-1.134-2.177a5.46 5.46 0 0 1 1.564-5.84c.408-.358.962-.678 2.072-1.32l6.38-3.683c1.11-.64 1.665-.96 2.18-1.134A5.46 5.46 0 0 1 24 10.275V6.462l-.117-.06-.504-.25-.357-.662c-.924-1.702-2.41-3.696-3.477-4.666-.4-.364-.655-.517-.91-.535M11.57 17.634a1.26 1.26 0 0 1 1.722.462l1.358 2.35c.842 1.455-1.341 2.717-2.183 1.262l-1.358-2.352a1.26 1.26 0 0 1 .461-1.722m6.802-3.926a1.26 1.26 0 0 1 1.721.46l1.358 2.352c.84 1.455-1.343 2.715-2.183 1.26l-1.358-2.35a1.26 1.26 0 0 1 .462-1.722', { color: '#6C4DFF' }),
+  // OpenClaw (lobe-icons mono)
+  openclaw: logo([
+    'M9.046 7.104a.527.527 0 110 1.055.527.527 0 010-1.055z',
+    'M15.376 7.104a.528.528 0 110 1.056.528.528 0 010-1.056z',
+    'M16.877 1.912c.58-.27 1.14-.323 1.616-.037a.317.317 0 01-.326.542c-.227-.136-.547-.153-1.022.068-.352.165-.765.45-1.234.866 2.683 1.17 4.4 3.5 5.148 5.921a6.421 6.421 0 00-.704.184c-.578.016-1.174.204-1.502.735-.338.55-.268 1.276.072 2.069l.005.012.007.014c.523 1.045 1.318 1.91 2.2 2.284-.912 3.274-3.44 6.144-5.972 6.988v2.109h-2.11v-2.11c-1.043.417-2.086.01-2.11 0v2.11h-2.11v-2.11c-2.531-.843-5.061-3.713-5.973-6.987.882-.373 1.678-1.238 2.2-2.284l.007-.014.006-.012c.34-.793.41-1.518.071-2.069-.327-.531-.923-.719-1.503-.735a6.409 6.409 0 00-.704-.183c.749-2.421 2.466-4.751 5.149-5.922-.47-.416-.88-.701-1.234-.866-.474-.221-.794-.204-1.021-.068a.318.318 0 01-.435-.109.317.317 0 01.109-.433c.476-.286 1.036-.233 1.615.037.49.229 1.031.628 1.621 1.182A9.924 9.924 0 0112 2.568c1.199 0 2.284.19 3.256.526.59-.554 1.13-.953 1.62-1.182zM8.835 6.577a1.266 1.266 0 100 2.532 1.266 1.266 0 000-2.532zm6.33 0a1.267 1.267 0 100 2.533 1.267 1.267 0 000-2.533z',
+    'M.395 13.118c-.966-1.932-.163-3.863 2.41-3.365v-.001l.05.01c.084.018.17.038.26.06.033.009.067.017.1.027.084.022.168.048.255.076l.09.027c.528 0 .95.158 1.16.501.212.343.212.87-.105 1.61-.085.17-.178.333-.276.489l-.01.017a4.967 4.967 0 01-.62.791l-.019.02c-1.092 1.117-2.496 1.336-3.295-.262z',
+    'M21.193 9.753c2.574-.5 3.378 1.433 2.411 3.365-.58 1.159-1.476 1.361-2.342.96l-.011-.005a2.419 2.419 0 01-.114-.056l-.019-.01a2.751 2.751 0 01-.115-.067l-.023-.014c-.035-.022-.071-.044-.106-.068l-.05-.035c-.55-.388-1.062-1.007-1.44-1.76-.276-.647-.311-1.132-.174-1.472.176-.439.636-.639 1.23-.639.032-.011.066-.02.099-.03.08-.026.16-.05.238-.072l.117-.03a5.502 5.502 0 01.3-.067z'
+  ], { color: '#FF4D4D', rule: 'evenodd' }),
+  // ZCode / Z.ai (lobe-icons)
+  zcode: logo('M12.105 2L9.927 4.953H.653L2.83 2h9.276zM23.254 19.048L21.078 22h-9.242l2.174-2.952h9.244zM24 2L9.264 22H0L14.736 2H24z', { color: '#111111', rule: 'evenodd' }),
 };
 
 function agentIcon(id) {
@@ -919,6 +1319,11 @@ function agentIcon(id) {
     antigravity: ICONS.antigravity,
     chatgpt: ICONS.openai,
     'claude-desktop': ICONS['claude-desktop'],
+    trae: ICONS.trae,
+    'trae-cn': ICONS.trae,
+    codebuddy: ICONS.codebuddy,
+    openclaw: ICONS.openclaw,
+    zcode: ICONS.zcode,
   };
   return map[id] || ICONS.library;
 }
@@ -927,11 +1332,54 @@ function renderRail() {
   const localAgents = D.agents.filter(a => a.dir);
   const cloudAgents = D.agents.filter(a => !a.dir);
 
-  const renderBtn = a => `
+  // 常用：可见且有启用；未用：启用数为 0（默认折叠）
+  const usedLocal = localAgents.filter(a => !isUnusedAgent(a) && isAgentVisible(a.id));
+  const unusedLocal = localAgents.filter(a => isUnusedAgent(a));
+  const usedCloud = cloudAgents.filter(a => !isUnusedAgent(a) && isAgentVisible(a.id));
+  const unusedCloud = cloudAgents.filter(a => isUnusedAgent(a));
+  const unusedAll = [...unusedLocal, ...unusedCloud];
+
+  // 主动藏起的「常用」工具不踢出当前选中；未用工具可从折叠区进入
+  if (curAgent !== GLOBAL && curAgent !== HEALTH && !isAgentVisible(curAgent)) {
+    const a = D.agents.find(x => x.id === curAgent);
+    if (!a || !isUnusedAgent(a)) {
+      curAgent = GLOBAL;
+      localStorage.setItem('agent', curAgent);
+    }
+  }
+
+  const renderBtn = (a, withSwitch = false) => {
+    const btn = `
     <button type="button" class="nav-btn ${curAgent === a.id ? 'active' : ''}" data-agent="${a.id}">
       <span class="left">${agentIcon(a.id)}<span class="lbl">${esc(a.label)}</span></span>
       <span class="cnt">${a.enabled.length}</span>
     </button>`;
+    if (!withSwitch) return btn;
+    const on = isAgentVisible(a.id);
+    return `<div class="nav-row">
+      ${btn}
+      <button type="button" class="nav-sw" role="switch" aria-checked="${on ? 'true' : 'false'}"
+        data-vis-agent="${a.id}"
+        title="${on ? '点击隐藏' : '点击显示'}">
+        <span class="sw" aria-hidden="true"></span>
+      </button>
+    </div>`;
+  };
+
+  const unusedFold = (!managingRail && unusedAll.length) ? `
+    <button type="button" class="rail-fold" id="railUnusedBtn" aria-expanded="${unusedRailOpen ? 'true' : 'false'}">
+      <span>未用 · ${unusedAll.length}</span>
+      <span class="chev">${unusedRailOpen ? '▾' : '▸'}</span>
+    </button>
+    ${unusedRailOpen ? `<div class="rail-fold-body">${unusedAll.map(a => renderBtn(a, false)).join('')}</div>` : ''}
+  ` : '';
+
+  const healthTotal = doctorData ? doctorData.total : 0;
+  const healthCntClass = healthTotal ? 'cnt warn' : 'cnt';
+
+  // 「显示」模式：开关直接挂在每条 AI 右边，列出全部工具（含未用 / 已隐藏）
+  const localList = managingRail ? localAgents : usedLocal;
+  const cloudList = managingRail ? cloudAgents : usedCloud;
 
   $('#railNav').innerHTML = `
     <div class="sec-label">源库</div>
@@ -939,24 +1387,128 @@ function renderRail() {
       <span class="left">${agentIcon(GLOBAL)}<span class="lbl">全局 Skill 库</span></span>
       <span class="cnt">${D.skills.length}</span>
     </button>
-    <div class="sec-label">本地 AI</div>
-    ${localAgents.map(renderBtn).join('')}
-    <div class="sec-label">云端打包</div>
-    ${cloudAgents.map(renderBtn).join('')}
+    <button type="button" class="nav-btn ${curAgent === HEALTH ? 'active' : ''}" data-agent="${HEALTH}">
+      <span class="left"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg><span class="lbl">健康检查</span></span>
+      <span class="${healthCntClass}">${healthTotal}</span>
+    </button>
+    <div class="sec-row">
+      <div class="sec-label">${managingRail ? '本地 AI' : '本地 AI · 常用'}</div>
+      <button type="button" class="sec-manage" id="railManageBtn" aria-expanded="${managingRail ? 'true' : 'false'}">${managingRail ? '完成' : '显示'}</button>
+    </div>
+    ${localList.length
+      ? localList.map(a => renderBtn(a, managingRail)).join('')
+      : '<div class="rail-empty">暂无常用工具</div>'}
+    ${cloudList.length ? `
+      <div class="sec-label">${managingRail ? '云端打包' : '云端打包 · 常用'}</div>
+      ${cloudList.map(a => renderBtn(a, managingRail)).join('')}
+    ` : ''}
+    ${unusedFold}
+  `;
+}
+
+function captureScroll() {
+  const list = document.querySelector('#detail .list');
+  if (list) savedScroll.list = list.scrollTop;
+  const groups = $('#groupList');
+  if (groups) savedScroll.groups = groups.scrollTop;
+}
+
+function restoreScroll() {
+  const list = document.querySelector('#detail .list');
+  if (list) list.scrollTop = savedScroll.list;
+  const groups = $('#groupList');
+  if (groups) groups.scrollTop = savedScroll.groups;
+}
+
+function renderHealth() {
+  const report = doctorData || { ok: true, total: 0, counts: {}, issues: [] };
+  const kinds = Object.keys(ISSUE_LABELS).filter(k => (report.counts || {})[k]);
+  const issues = (report.issues || []).filter(it => healthFilter === 'all' || it.kind === healthFilter);
+
+  $('#groupCount').textContent = String(report.total);
+  $('#groupList').innerHTML = [
+    `<button type="button" class="gtile ${healthFilter === 'all' ? 'active' : ''}" data-health="all">
+      <span class="gtile-main"><span class="gtile-name">全部问题</span><span class="gtile-sub">doctor 体检</span></span>
+      <span class="gtile-ratio">${report.total}</span>
+    </button>`,
+    ...kinds.map(k => `
+      <button type="button" class="gtile ${healthFilter === k ? 'active' : ''}" data-health="${k}">
+        <span class="gtile-main"><span class="gtile-name">${esc(ISSUE_LABELS[k])}</span><span class="gtile-sub">${esc(k)}</span></span>
+        <span class="gtile-ratio">${report.counts[k] || 0}</span>
+      </button>`),
+  ].join('') || `<div class="empty">没有问题</div>`;
+
+  // Hide origin filter relevance while in health view
+  document.querySelectorAll('#originSeg button').forEach(b => {
+    b.disabled = true;
+    b.style.opacity = '0.45';
+  });
+
+  const listHtml = issues.map(it => `
+    <div class="issue-row">
+      <div>
+        <div class="row-title">
+          <span class="issue-kind ${esc(it.kind)}">${esc(ISSUE_LABELS[it.kind] || it.kind)}</span>
+          <span class="row-name">${esc(it.name || it.scope)}</span>
+        </div>
+        <p class="issue-title">${esc(it.message)}${it.name && it.name !== it.message ? '' : ''}</p>
+        ${it.scope ? `<div class="issue-meta">${esc(it.scope)}${it.path ? ' · ' + esc(it.path) : ''}</div>` : (it.path ? `<div class="issue-meta">${esc(it.path)}</div>` : '')}
+        ${it.hint ? `<div class="issue-hint">${esc(it.hint)}</div>` : ''}
+      </div>
+    </div>`).join('');
+
+  const hasStaging = (report.counts || {}).staging > 0;
+  $('#detail').innerHTML = `
+    <header class="hero">
+      <div class="hero-info">
+        <h1>健康检查</h1>
+        <div class="hero-meta">
+          ${report.ok ? '没有发现问题' : `${report.total} 个问题需要关注`}
+          ${healthFilter !== 'all' ? ` · 筛选：${esc(ISSUE_LABELS[healthFilter] || healthFilter)}` : ''}
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button type="button" class="btn" id="refreshDoctorBtn" ${busy ? 'disabled' : ''}>重新检查</button>
+        ${hasStaging ? `<button type="button" class="btn btn-brand" id="syncBtn" ${busy ? 'disabled' : ''}>同步收编</button>` : ''}
+      </div>
+    </header>
+    <div class="filter-bar">
+      <div class="seg">
+        <button type="button" class="active">${esc(ISSUE_LABELS[healthFilter] || '全部')}</button>
+      </div>
+      <span class="filter-summary">${issues.length} / ${report.total}</span>
+    </div>
+    ${issues.length
+      ? `<div class="list">${listHtml}</div>`
+      : `<div class="empty">${report.ok ? '✓ 没有问题' : '当前筛选下没有问题'}</div>`}
   `;
 }
 
 function render() {
+  captureScroll();
+  const isHealth = curAgent === HEALTH;
   const isGlobal = curAgent === GLOBAL;
-  const activeAgentObj = isGlobal ? null : (D.agents.find(a => a.id === curAgent) || D.agents[0]);
-  if (!isGlobal && activeAgentObj) curAgent = activeAgentObj.id;
+  const activeAgentObj = (isGlobal || isHealth) ? null : (D.agents.find(a => a.id === curAgent) || D.agents[0]);
+  if (!isGlobal && !isHealth && activeAgentObj) curAgent = activeAgentObj.id;
 
   renderRail();
+
+  if (isHealth) {
+    renderHealth();
+    restoreScroll();
+    return;
+  }
+
+  document.querySelectorAll('#originSeg button').forEach(b => {
+    b.disabled = false;
+    b.style.opacity = '';
+  });
 
   const usedMap = buildUsedMap();
   const upMap = outdatedMap();
   const rmMap = removedMap();
   const enabledSet = activeAgentObj ? new Set(activeAgentObj.enabled) : new Set();
+  const mxAgents = isGlobal ? matrixAgents() : [];
   const q = $('#q').value.trim().toLowerCase();
   const groups = buildGroups(q);
   visibleGroupsMap = {};
@@ -984,7 +1536,7 @@ function render() {
     const isSearch = g.id === SEARCH_ALL;
     const total = g.skills.length;
     const activeCnt = isGlobal
-      ? g.skills.filter(s => (usedMap[s.name] || []).length > 0).length
+      ? g.skills.filter(s => mxAgents.some(a => (a.enabled || []).includes(s.name))).length
       : g.skills.filter(s => enabledSet.has(s.name)).length;
     const upCnt = g.skills.filter(s => upMap[s.name]).length;
     const rmCnt = g.skills.filter(s => rmMap[s.name]).length;
@@ -1006,7 +1558,7 @@ function render() {
 
   const total = sel.skills.length;
   const activeCnt = isGlobal
-    ? sel.skills.filter(s => (usedMap[s.name] || []).length > 0).length
+    ? sel.skills.filter(s => mxAgents.some(a => (a.enabled || []).includes(s.name))).length
     : sel.skills.filter(s => enabledSet.has(s.name)).length;
   const selIsSearch = sel.id === SEARCH_ALL;
   const viewLabel = isGlobal ? '全局库' : shortAgentLabel(activeAgentObj.label);
@@ -1046,15 +1598,26 @@ function render() {
   };
   const noteHtml = (!isGlobal && notes[curAgent]) ? `<div class="note">${notes[curAgent]}</div>` : '';
 
+  const mxTotal = mxAgents.length;
   const filteredSkills = sel.skills.filter(s => {
-    const isOn = isGlobal ? ((usedMap[s.name] || []).length > 0) : enabledSet.has(s.name);
-    if (statusFilter === 'on') return isOn;
-    if (statusFilter === 'off') return !isOn;
+    if (!isGlobal) {
+      const isOn = enabledSet.has(s.name);
+      if (statusFilter === 'on') return isOn;
+      if (statusFilter === 'off') return !isOn;
+      return true;
+    }
+    const onCnt = mxAgents.filter(a => (a.enabled || []).includes(s.name)).length;
+    if (statusFilter === 'on') return onCnt === mxTotal && mxTotal > 0;
+    if (statusFilter === 'off') return onCnt === 0;
+    if (statusFilter === 'partial') return onCnt > 0 && onCnt < mxTotal;
     return true;
   });
 
-  const tabLabels = isGlobal ? ['全部', '已使用', '未使用'] : ['全部', '已开启', '未开启'];
-  const tabKeys = ['all', 'on', 'off'];
+  // Reset stale filter when leaving global partial tab
+  if (!isGlobal && statusFilter === 'partial') statusFilter = 'all';
+
+  const tabLabels = isGlobal ? ['全部', '全开', '未开', '部分启用'] : ['全部', '已开启', '未开启'];
+  const tabKeys = isGlobal ? ['all', 'on', 'off', 'partial'] : ['all', 'on', 'off'];
   const tabsHtml = tabKeys.map((k, i) =>
     `<button type="button" data-st="${k}" class="${statusFilter === k ? 'active' : ''}">${tabLabels[i]}</button>`
   ).join('');
@@ -1064,10 +1627,11 @@ function render() {
     const users = usedMap[s.name] || [];
     const up = upMap[s.name];
     const rm = rmMap[s.name];
+    const mxOnCnt = isGlobal ? mxAgents.filter(a => (a.enabled || []).includes(s.name)).length : 0;
     const statusText = isGlobal
-      ? (users.length ? `${users.length} 个 AI 在用` : '未使用')
+      ? (mxOnCnt ? `${mxOnCnt}/${mxTotal} 个 AI` : '未使用')
       : (on ? '已开启' : '未开启');
-    const statusOn = isGlobal ? users.length > 0 : on;
+    const statusOn = isGlobal ? mxOnCnt > 0 : on;
     const syncBtn = rm
       ? `<button type="button" class="btn btn-danger btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>清理下架</button>`
       : (up ? `<button type="button" class="btn btn-brand btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>更新</button>` : '');
@@ -1076,7 +1640,7 @@ function render() {
          <button type="button" class="btn btn-danger btn-sm" data-del="${esc(s.name)}" ${busy ? 'disabled' : ''}>删除</button>`
       : `<button type="button" class="btn ${on ? 'btn-on' : ''} btn-sm" data-toggle="${esc(s.name)}">${on ? '关闭' : '开启'}</button>`;
     const foot = isGlobal
-      ? (users.length ? users.join(' · ') : '')
+      ? ''
       : (selIsSearch ? `${originLabel(s.origin)} · ${esc(s.path)}` : esc(s.path));
     const statusFoot = rm
       ? `已下架 · ${esc(rm.detail || rm.source || '')}`
@@ -1086,6 +1650,7 @@ function render() {
     const repoFoot = showRowRepo
       ? `<div class="row-foot"><span class="repo-line">仓库 ${repoLinkHtml(s.repoUrl)}</span></div>`
       : '';
+    const matrixHtml = isGlobal ? renderAgentMatrix(s.name, mxAgents) : '';
 
     return `
       <div class="row ${!isGlobal && on ? 'on' : ''}">
@@ -1097,6 +1662,7 @@ function render() {
             <span class="row-status ${statusOn ? 'on' : ''}">${statusText}</span>
           </div>
           <p class="row-desc" title="${esc(s.desc)}">${esc(s.desc || '暂无描述')}</p>
+          ${matrixHtml}
           ${statusFoot ? `<div class="row-foot">${statusFoot}</div>` : ''}
           ${foot ? `<div class="row-foot">${foot}</div>` : ''}
           ${repoFoot}
@@ -1145,44 +1711,120 @@ function render() {
     </header>
     ${updateBar}
     ${noteHtml}
+    ${isGlobal ? renderMatrixLegend(mxAgents) : ''}
     <div class="filter-bar">
       <div class="seg" id="statusSeg">${tabsHtml}</div>
       <span class="filter-summary">${filteredSkills.length} / ${total}</span>
     </div>
     ${filteredSkills.length ? `<div class="list">${listHtml}</div>` : `<div class="empty">当前筛选下没有 skill</div>`}
   `;
+  restoreScroll();
 }
 
 $('#railNav').onclick = e => {
+  const manageBtn = e.target.closest('#railManageBtn');
+  if (manageBtn) {
+    managingRail = !managingRail;
+    localStorage.setItem('railManage', managingRail ? '1' : '0');
+    renderRail();
+    return;
+  }
+
+  const unusedBtn = e.target.closest('#railUnusedBtn');
+  if (unusedBtn) {
+    unusedRailOpen = !unusedRailOpen;
+    localStorage.setItem('railUnusedOpen', unusedRailOpen ? '1' : '0');
+    renderRail();
+    return;
+  }
+
+  const vis = e.target.closest('[data-vis-agent]');
+  if (vis) {
+    const id = vis.dataset.visAgent;
+    setAgentVisible(id, !isAgentVisible(id));
+    render();
+    return;
+  }
+
   const b = e.target.closest('[data-agent]');
   if (!b) return;
   curAgent = b.dataset.agent;
   localStorage.setItem('agent', curAgent);
+  // 从「未用」点进来时保持折叠区打开，便于来回看
+  const picked = D.agents.find(a => a.id === curAgent);
+  if (picked && isUnusedAgent(picked) && !unusedRailOpen) {
+    unusedRailOpen = true;
+    localStorage.setItem('railUnusedOpen', '1');
+  }
   statusFilter = 'all';
+  savedScroll = { list: 0, groups: 0 };
   render();
 };
 
 $('#originSeg').onclick = e => {
   const b = e.target.closest('[data-o]');
-  if (!b) return;
+  if (!b || b.disabled) return;
   originFilter = b.dataset.o;
   document.querySelectorAll('#originSeg button').forEach(x => x.classList.toggle('active', x === b));
+  savedScroll.list = 0;
   render();
 };
 
 $('#groupList').onclick = e => {
+  const health = e.target.closest('[data-health]');
+  if (health) {
+    healthFilter = health.dataset.health;
+    localStorage.setItem('healthFilter', healthFilter);
+    savedScroll.list = 0;
+    render();
+    return;
+  }
   const t = e.target.closest('[data-group]');
   if (!t) return;
   curGroup = t.dataset.group;
   if (curGroup !== SEARCH_ALL) localStorage.setItem('group', curGroup);
+  savedScroll.list = 0;
   render();
 };
 
 $('#q').oninput = render;
 
 $('#detail').onclick = e => {
+  if (e.target.id === 'refreshDoctorBtn') {
+    (async () => {
+      if (busy) return;
+      busy = true;
+      busyLabel = '检查中';
+      render();
+      showProgress('正在体检…', '扫描软链、冲突与未收编内容');
+      try {
+        await loadDoctor();
+        toast(doctorData.ok ? '没有问题' : `发现 ${doctorData.total} 个问题`);
+      } catch (err) {
+        toast('体检失败：' + err.message);
+      } finally {
+        hideProgress();
+        busy = false;
+        busyLabel = '';
+        render();
+      }
+    })();
+    return;
+  }
+  if (e.target.id === 'syncBtn') { runSync(); return; }
+
   const st = e.target.closest('[data-st]');
-  if (st) { statusFilter = st.dataset.st; render(); return; }
+  if (st) { statusFilter = st.dataset.st; savedScroll.list = 0; render(); return; }
+
+  const mx = e.target.closest('[data-mx-agent]');
+  if (mx) {
+    const agentId = mx.dataset.mxAgent;
+    const skill = mx.dataset.mxSkill;
+    const A = D.agents.find(a => a.id === agentId);
+    const isOn = A && A.enabled.includes(skill);
+    setSkills([skill], !isOn, agentId);
+    return;
+  }
 
   const tog = e.target.closest('[data-toggle]');
   if (tog) {

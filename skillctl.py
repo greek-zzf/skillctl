@@ -7,7 +7,8 @@ Your skill sources stay outside the repo:
 Store:   ~/skill-sources/mine/    (your own & forked skills — takes priority)
          ~/skill-sources/vendor/  (open-source / third-party skills)
 State:   ~/skill-sources/_hub/state.json   ({agent: [skill, ...]})
-Agents:  their skills dir contains only symlinks into the store (plus "native" real dirs we never touch)
+Agents:  skill dirs are resolved locally (candidate paths + ~/.*/skills discovery);
+         each dir contains only symlinks into the store (plus "native" real dirs we never touch)
 
   skillctl            open the web panel (same as `skillctl ui`)
   skillctl sync       ingest new installs into vendor/, then rebuild every agent's symlinks
@@ -37,17 +38,158 @@ STAGING = f'{H}/.agents/skills'          # where `npx skills add -g` installs
 LOCK = f'{H}/.agents/.skill-lock.json'
 PORT = 8765
 
-AGENTS = {  # name: (label, skills dir or None for upload-only)
-    'claude':         ('Claude Code',            f'{H}/.claude/skills'),
-    'antigravity':    ('Antigravity (IDE/2.0/CLI)', f'{H}/.gemini/config/skills'),
-    'codex':          ('Codex',                  f'{H}/.codex/skills'),
-    'cursor':         ('Cursor',                 f'{H}/.cursor/skills'),
-    'grok':           ('Grok CLI',               f'{H}/.grok/skills'),
-    'chatgpt':        ('ChatGPT（上传）',         None),
-    'claude-desktop': ('Claude 桌面版（上传）',    None),
+# Known AI tools: label + candidate skill dirs (checked locally; first existing wins).
+# Empty candidates = upload-only (no local symlink dir).
+AGENT_SPECS = [
+    ('claude',         'Claude Code',              [f'{H}/.claude/skills']),
+    ('antigravity',    'Antigravity (IDE/2.0/CLI)', [
+        f'{H}/.gemini/config/skills',
+        f'{H}/.gemini/antigravity/skills',
+        f'{H}/.gemini/skills',
+    ]),
+    ('codex',          'Codex',                    [f'{H}/.codex/skills']),
+    ('cursor',         'Cursor',                   [f'{H}/.cursor/skills']),
+    ('grok',           'Grok CLI',                 [f'{H}/.grok/skills']),
+    ('trae',           'Trae',                     [f'{H}/.trae/skills']),
+    ('trae-cn',        'Trae CN',                  [f'{H}/.trae-cn/skills']),
+    ('codebuddy',      'CodeBuddy',                [f'{H}/.codebuddy/skills']),
+    ('openclaw',       'OpenClaw',                 [f'{H}/.openclaw/skills']),
+    ('zcode',          'ZCode',                    [f'{H}/.zcode/skills']),
+    ('chatgpt',        'ChatGPT（上传）',            []),
+    ('claude-desktop', 'Claude 桌面版（上传）',       []),
+]
+# Dotdirs under $HOME whose ./skills should never be treated as an agent root.
+AGENT_DISCOVER_SKIP = {
+    '.agents',           # npx skills staging (STAGING)
+    '.cursor',           # covered by AGENT_SPECS; also has skills-cursor builtins
+    '.claude', '.codex', '.grok', '.gemini',
+    '.trae', '.trae-cn', '.codebuddy', '.openclaw', '.zcode',
+    '.npm', '.cache', '.local', '.config', '.Trash',
 }
+AGENT_DISCOVER_SKIP_SUBSTR = (
+    '/bundled/', '/builtin/', 'backup', 'vendor_imports',
+    'skills-cursor', '/extensions/',
+)
 IGNORE = {'codex-primary-runtime'}
 NATIVE_ALLOWED = set()                   # per-agent native dirs to leave untouched
+
+
+def _points_into_store(path):
+    try:
+        rp = os.path.realpath(path)
+    except OSError:
+        return False
+    return rp.startswith(STORE + '/') or rp.startswith(STAGING + '/')
+
+
+def _skill_dir_score(path):
+    """Prefer dirs that already point into our store; then by entry count."""
+    if not os.path.isdir(path):
+        return (-1, 0)
+    links_in_store = entries = 0
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return (-1, 0)
+    for n in names:
+        if n.startswith('.'):
+            continue
+        entries += 1
+        p = f'{path}/{n}'
+        if os.path.islink(p) and _points_into_store(p):
+            links_in_store += 1
+    return (links_in_store, entries)
+
+
+# Always listed even if the skills dir is missing (sync may create it).
+CORE_AGENTS = {'claude', 'antigravity', 'codex', 'cursor', 'grok', 'chatgpt', 'claude-desktop'}
+
+
+def _pick_skill_dir(candidates, used_realpaths, required=False):
+    """Pick the best existing candidate not already claimed.
+
+    If none exist: return preferred path when required, else None.
+    """
+    existing = []
+    for c in candidates:
+        if not os.path.isdir(c):
+            continue
+        try:
+            rp = os.path.realpath(c)
+        except OSError:
+            continue
+        if rp in used_realpaths:
+            continue
+        existing.append(c)
+    if existing:
+        best = max(existing, key=_skill_dir_score)
+        used_realpaths.add(os.path.realpath(best))
+        return best
+    if required and candidates:
+        return candidates[0]
+    return None
+
+
+def _looks_like_agent_skills(path):
+    """True if dir looks like an AI-tool skills root (not empty junk)."""
+    try:
+        names = [n for n in os.listdir(path) if not n.startswith('.')]
+    except OSError:
+        return False
+    if not names:
+        return False
+    for n in names:
+        p = f'{path}/{n}'
+        if os.path.islink(p) or os.path.isfile(f'{p}/SKILL.md'):
+            return True
+    return False
+
+
+def _discover_extra_agents(used_realpaths):
+    """Scan ~/.*/skills for tools not listed in AGENT_SPECS."""
+    extras = []
+    try:
+        home_entries = os.listdir(H)
+    except OSError:
+        return extras
+    for name in sorted(home_entries):
+        if not name.startswith('.') or name in AGENT_DISCOVER_SKIP:
+            continue
+        skills = f'{H}/{name}/skills'
+        if not os.path.isdir(skills):
+            continue
+        if any(s in skills for s in AGENT_DISCOVER_SKIP_SUBSTR):
+            continue
+        try:
+            rp = os.path.realpath(skills)
+        except OSError:
+            continue
+        if rp in used_realpaths:
+            continue
+        if not _looks_like_agent_skills(skills):
+            continue
+        used_realpaths.add(rp)
+        aid = name.lstrip('.')
+        extras.append((aid, aid, skills))
+    return extras
+
+
+def get_agents():
+    """Resolve local AI-tool skill dirs. Returns {id: (label, dir|None)}."""
+    used = set()
+    agents = {}
+    for aid, label, candidates in AGENT_SPECS:
+        if not candidates:
+            agents[aid] = (label, None)
+            continue
+        picked = _pick_skill_dir(candidates, used, required=aid in CORE_AGENTS)
+        if picked is None:
+            continue
+        agents[aid] = (label, picked)
+    for aid, label, path in _discover_extra_agents(used):
+        if aid not in agents:
+            agents[aid] = (label, path)
+    return agents
 
 
 # ---------------------------------------------------------------- catalog
@@ -137,14 +279,18 @@ def catalog():
 
 # ---------------------------------------------------------------- state
 def load_state():
+    agents = get_agents()
     if os.path.exists(STATE):
         s = json.load(open(STATE))
     else:  # bootstrap from what is linked right now
         s = {'agents': {}, 'known': sorted(catalog())}
-        for a, (_, d) in AGENTS.items():
+        for a, (_, d) in agents.items():
             s['agents'][a] = sorted(n for n, k in scan(a).items() if k == 'linked') if d else []
-    for a in AGENTS:
-        s['agents'].setdefault(a, [])
+    # New / newly discovered agents: seed from existing store-linked skills.
+    for a, (_, d) in agents.items():
+        if a in s['agents']:
+            continue
+        s['agents'][a] = sorted(n for n, k in scan(a).items() if k == 'linked') if d else []
     s.setdefault('known', [])
     return s
 
@@ -165,7 +311,7 @@ def in_store(p):
 
 def scan(agent):
     """{name: 'linked' | 'native' | 'external' | 'broken'} for an agent dir"""
-    d = AGENTS[agent][1]
+    d = get_agents()[agent][1]
     out = {}
     if not d or not os.path.isdir(d):
         return out
@@ -221,14 +367,14 @@ def ingest(s, log):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.move(p, dst)
         if n not in s['known']:  # brand-new: enable where the installer linked it
-            for a, (_, d) in AGENTS.items():
+            for a, (_, d) in get_agents().items():
                 if d and os.path.islink(f'{d}/{n}'):
-                    s['agents'][a].append(n)
+                    s['agents'].setdefault(a, []).append(n)
             s['known'].append(n)
 
 
 def sync_agent(s, agent, cat, log):
-    d = AGENTS[agent][1]
+    d = get_agents()[agent][1]
     if not d:
         return
     os.makedirs(d, exist_ok=True)
@@ -255,8 +401,9 @@ def sync(s=None):
     for n in cat:
         if n not in s['known']:
             s['known'].append(n)
-    for a in AGENTS:
-        s['agents'][a] = [n for n in s['agents'][a] if n in cat]
+    agents = get_agents()
+    for a in agents:
+        s['agents'][a] = [n for n in s['agents'].get(a, []) if n in cat]
         sync_agent(s, a, cat, log)
     save_state(s)
     return log
@@ -328,30 +475,89 @@ def remove(name):
     return remove_skills([name])
 
 
-def doctor():
-    s, (cat, conflicts), issues = load_state(), catalog_with_conflicts(), []
+def _issue(kind, scope, message, name=None, path=None, hint=None):
+    item = {'kind': kind, 'scope': scope, 'message': message}
+    if name:
+        item['name'] = name
+    if path:
+        item['path'] = path.replace(H, '~') if path.startswith(H) else path
+    if hint:
+        item['hint'] = hint
+    return item
+
+
+def doctor_report():
+    """Structured health report for CLI + web panel."""
+    s, (cat, conflicts) = load_state(), catalog_with_conflicts()
+    issues = []
     for origin, n, p1, p2 in conflicts:
-        issues.append(f'[{origin}] 重名冲突 {n}: {p1.replace(H, "~")} vs {p2.replace(H, "~")}')
-    for a, (label, d) in AGENTS.items():
+        issues.append(_issue(
+            'conflict', origin, f'重名冲突: {p1.replace(H, "~")} vs {p2.replace(H, "~")}',
+            name=n, hint='同名 skill 只会启用其中一个，请合并或改名'))
+    for a, (label, d) in get_agents().items():
         for n, kind in scan(a).items():
             if kind == 'broken':
-                issues.append(f'[{label}] 失效软链: {n}')
+                issues.append(_issue(
+                    'broken', label, '失效软链', name=n,
+                    path=f'{d}/{n}' if d else None,
+                    hint='目标已不存在，可删除该软链或重新 sync'))
             elif kind == 'native' and n not in NATIVE_ALLOWED:
-                issues.append(f'[{label}] 原生目录（不受管理）: {n}')
+                issues.append(_issue(
+                    'native', label, '原生目录（不受管理）', name=n,
+                    path=f'{d}/{n}' if d else None,
+                    hint='真实目录，不是指向 skill-sources 的软链；面板不会改动它'))
             elif kind == 'external':
-                issues.append(f'[{label}] 指向仓库外的软链: {n} -> {os.path.realpath(f"{d}/{n}")}')
-        for n in s['agents'][a]:
+                target = os.path.realpath(f'{d}/{n}') if d else ''
+                issues.append(_issue(
+                    'external', label, '指向仓库外的软链', name=n, path=target,
+                    hint='不在 ~/skill-sources 内，更新/删除不会覆盖它'))
+        for n in s['agents'].get(a, []):
             if n not in cat:
-                issues.append(f'[{label}] 已启用但仓库里不存在: {n}')
+                issues.append(_issue(
+                    'missing', label, '已启用但仓库里不存在', name=n,
+                    hint='从启用清单移除，或把源码放回 mine/vendor'))
     for n, v in cat.items():
         if not v['desc']:
-            issues.append(f'[仓库] {n} 缺少 description')
+            issues.append(_issue(
+                'no_desc', '仓库', '缺少 description', name=n, path=v.get('path'),
+                hint='在 SKILL.md frontmatter 补 description'))
     if os.path.isdir(STAGING) and any(not x.startswith('.') for x in os.listdir(STAGING)):
-        issues.append('[~/.agents/skills] 有未收编的内容，运行 skillctl sync')
+        issues.append(_issue(
+            'staging', '~/.agents/skills', '有未收编的内容',
+            path=STAGING, hint='运行 skillctl sync 收入 vendor/'))
     grok = f'{H}/.grok/config.toml'
     if os.path.exists(grok) and 'skills = false' not in open(grok).read():
-        issues.append('[Grok] 仍会额外读取 ~/.claude/skills 和 ~/.cursor/skills（compat 未关闭）')
-    return issues
+        issues.append(_issue(
+            'grok_compat', 'Grok', '仍会额外读取 ~/.claude/skills 和 ~/.cursor/skills',
+            path=grok, hint='在 config.toml 关闭 skills compat，避免重复加载'))
+
+    counts = defaultdict(int)
+    for it in issues:
+        counts[it['kind']] += 1
+    return {
+        'ok': not issues,
+        'total': len(issues),
+        'counts': dict(counts),
+        'issues': issues,
+    }
+
+
+def doctor():
+    """CLI-friendly one-line messages."""
+    report = doctor_report()
+    lines = []
+    for it in report['issues']:
+        name = f" {it['name']}" if it.get('name') else ''
+        extra = f": {it['path']}" if it.get('path') and it['kind'] in ('external', 'conflict') else ''
+        if it['kind'] == 'conflict':
+            lines.append(f"[{it['scope']}] {it['message']}")
+        elif it['kind'] == 'external':
+            lines.append(f"[{it['scope']}] {it['message']}: {it.get('name')} -> {it.get('path')}")
+        elif it['kind'] in ('staging', 'grok_compat'):
+            lines.append(f"[{it['scope']}] {it['message']}")
+        else:
+            lines.append(f"[{it['scope']}] {it['message']}:{name}{extra}".rstrip(':'))
+    return lines
 
 
 def pack(agent):
@@ -816,10 +1022,10 @@ def api_data(update_info=None):
     s, cat = load_state(), catalog()
     lock, pack_remotes = load_lock(), {}
     agents = []
-    for a, (label, d) in AGENTS.items():
+    for a, (label, d) in get_agents().items():
         sc = scan(a)
         agents.append({'id': a, 'label': label, 'dir': d.replace(H, '~') if d else None,
-                       'enabled': [n for n in s['agents'][a] if n in cat],
+                       'enabled': [n for n in s['agents'].get(a, []) if n in cat],
                        'native': sorted(n for n, k in sc.items() if k in ('native', 'external'))})
     skills = []
     for n, v in cat.items():
@@ -861,6 +1067,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/api/data':
             sync()
             self.send(200, api_data())
+        elif self.path == '/api/doctor':
+            self.send(200, doctor_report())
         else:
             self.send(404, {'error': 'not found'})
 
@@ -895,6 +1103,9 @@ class Handler(BaseHTTPRequestHandler):
                 out = pack(body['agent'])
                 subprocess.run(['open', out])
                 self.send(200, {'path': out})
+            elif self.path == '/api/sync':
+                log = sync()
+                self.send(200, {'log': log, 'data': api_data(), 'doctor': doctor_report()})
             else:
                 self.send(404, {'error': 'not found'})
         except Exception as e:
@@ -956,9 +1167,13 @@ def main():
         print('\n'.join(issues) if issues else '✓ 没有问题')
     elif cmd == 'ls':
         s = load_state()
-        for a in ([sys.argv[2]] if len(sys.argv) > 2 else AGENTS):
-            print(f'== {AGENTS[a][0]} ({len(s["agents"][a])})')
-            print('  ' + ', '.join(s['agents'][a]))
+        agents = get_agents()
+        wanted = [sys.argv[2]] if len(sys.argv) > 2 else list(agents)
+        for a in wanted:
+            label, d = agents[a]
+            loc = f' ({d.replace(H, "~")})' if d else ''
+            print(f'== {label}{loc} ({len(s["agents"].get(a, []))})')
+            print('  ' + ', '.join(s['agents'].get(a, [])))
     elif cmd == 'fork' and len(sys.argv) > 2:
         for name in sys.argv[2:]:
             print('\n'.join(fork_skill(name)))
