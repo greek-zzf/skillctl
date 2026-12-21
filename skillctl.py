@@ -20,7 +20,7 @@ Agents:  skill dirs are resolved locally (candidate paths + ~/.*/skills discover
   skillctl rm <name>  move a skill source to trash and clean up all agent symlinks
   skillctl pack <agent>  zip enabled skills for upload (chatgpt / claude-desktop)
 """
-import json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import atexit, base64, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import defaultdict
 
@@ -330,6 +330,7 @@ def trash(p):
     dst = f'{TRASH}/{time.strftime("%Y%m%d-%H%M%S")}/{os.path.relpath(p, H)}'
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.move(p, dst)
+    return dst
 
 
 # ---------------------------------------------------------------- ingest + sync
@@ -475,7 +476,110 @@ def remove(name):
     return remove_skills([name])
 
 
-def _issue(kind, scope, message, name=None, path=None, hint=None):
+def _issue_key(kind, scope_id, name=''):
+    return f'{kind}|{scope_id}|{name or ""}'
+
+
+def _frontmatter_version(skill_md):
+    try:
+        text = open(skill_md, encoding='utf-8', errors='ignore').read(6000)
+    except OSError:
+        return None
+    m = re.match(r'---\s*\n(.*?)\n---', text, re.S)
+    if not m:
+        return None
+    lines = m.group(1).split('\n')
+    in_meta = False
+    for line in lines:
+        if re.match(r'^version:\s*\S', line):
+            val = line.split(':', 1)[1].strip().strip('"\'')
+            return val or None
+        if re.match(r'^metadata:\s*$', line):
+            in_meta = True
+            continue
+        if in_meta:
+            if line and not line[0].isspace():
+                in_meta = False
+            elif re.match(r'^\s+version:\s*\S', line):
+                val = line.split(':', 1)[1].strip().strip('"\'')
+                return val or None
+    return None
+
+
+def _skill_dir_snapshot(root):
+    """Return (items_map, meta_dict) for a skill directory, ignoring macOS/Python noise."""
+    skip = {'.DS_Store', '__pycache__'}
+    items = {}
+    file_count = 0
+    total_bytes = 0
+    max_mtime = 0.0
+    try:
+        for cur, dirs, files in os.walk(root):
+            dirs[:] = sorted(d for d in dirs if d not in skip)
+            rel_dir = os.path.relpath(cur, root)
+            if rel_dir != '.':
+                items[rel_dir] = ('dir', None)
+            for fn in sorted(files):
+                if fn in skip:
+                    continue
+                fp = os.path.join(cur, fn)
+                rel = os.path.relpath(fp, root)
+                if os.path.islink(fp):
+                    items[rel] = ('link', os.readlink(fp))
+                else:
+                    st = os.stat(fp)
+                    with open(fp, 'rb') as f:
+                        items[rel] = ('file', f.read())
+                    file_count += 1
+                    total_bytes += st.st_size
+                    if st.st_mtime > max_mtime:
+                        max_mtime = st.st_mtime
+    except OSError:
+        return None, None
+    meta = {
+        'path': root.replace(H, '~') if root.startswith(H) else root,
+        'version': _frontmatter_version(os.path.join(root, 'SKILL.md')),
+        'mtime': time.strftime('%Y-%m-%d %H:%M', time.localtime(max_mtime)) if max_mtime else None,
+        'mtimeTs': int(max_mtime) if max_mtime else 0,
+        'files': file_count,
+        'bytes': total_bytes,
+    }
+    return items, meta
+
+
+def _diff_stats(local_items, cat_items):
+    """File-level diff counts when replacing cat_items with local_items."""
+    if local_items is None or cat_items is None:
+        return None
+    lk = {k for k, v in local_items.items() if v[0] != 'dir'}
+    ck = {k for k, v in cat_items.items() if v[0] != 'dir'}
+    return {
+        'added': len(lk - ck),
+        'removed': len(ck - lk),
+        'modified': sum(1 for k in (lk & ck) if local_items[k] != cat_items[k]),
+    }
+
+
+def _mtime_relation(local_meta, cat_meta):
+    """Return 'local_newer' | 'repo_newer' | 'same' | None."""
+    if not local_meta or not cat_meta:
+        return None
+    lt, ct = local_meta.get('mtimeTs') or 0, cat_meta.get('mtimeTs') or 0
+    if not lt or not ct:
+        return None
+    if abs(lt - ct) <= 60:
+        return 'same'
+    return 'local_newer' if lt > ct else 'repo_newer'
+
+
+def _dirs_equal(a, b):
+    """Compare two skill directories recursively, ignoring macOS/Python noise."""
+    sa, _ = _skill_dir_snapshot(a)
+    sb, _ = _skill_dir_snapshot(b)
+    return sa is not None and sb is not None and sa == sb
+
+
+def _issue(kind, scope, message, name=None, path=None, hint=None, **extra):
     item = {'kind': kind, 'scope': scope, 'message': message}
     if name:
         item['name'] = name
@@ -483,53 +587,277 @@ def _issue(kind, scope, message, name=None, path=None, hint=None):
         item['path'] = path.replace(H, '~') if path.startswith(H) else path
     if hint:
         item['hint'] = hint
+    for k, v in extra.items():
+        if v is not None:
+            item[k] = v.replace(H, '~') if isinstance(v, str) and k in ('altPath', 'target') and v.startswith(H) else v
     return item
+
+
+def _ignored_set(state=None):
+    s = state if state is not None else load_state()
+    raw = s.get('doctor_ignored') or []
+    return {k for k in raw if isinstance(k, str) and k}
+
+
+def _safe_entry_name(name):
+    return (
+        isinstance(name, str)
+        and name
+        and name not in ('.', '..')
+        and '/' not in name
+        and '\\' not in name
+    )
+
+
+def _expand_user_path(p):
+    if not isinstance(p, str) or not p:
+        return ''
+    if p == '~':
+        return H
+    if p.startswith('~/'):
+        return os.path.join(H, p[2:])
+    return p
+
+
+def _allowed_reveal_roots():
+    roots = [STORE, STAGING]
+    for _, d in get_agents().values():
+        if d:
+            roots.append(d)
+    return [os.path.normpath(r) for r in roots if r]
+
+
+def _is_under(path, root):
+    np, nr = os.path.normpath(path), os.path.normpath(root)
+    return np == nr or np.startswith(nr + os.sep)
+
+
+def _replace_with_store_link(s, agent_id, name, cat, log):
+    _, d = get_agents()[agent_id]
+    if not d:
+        return False
+    p = os.path.join(d, name)
+    if os.path.islink(p):
+        if os.path.exists(p) and os.path.realpath(p) == os.path.realpath(cat[name]['path']):
+            return False
+        os.unlink(p)
+        log.append(f'{agent_id}: 移除软链 {name}')
+    elif os.path.isdir(p):
+        trash(p)
+        log.append(f'{agent_id}: 备份原生目录 {name} 到回收站')
+    else:
+        return False
+    enabled = s['agents'].setdefault(agent_id, [])
+    if name not in enabled:
+        enabled.append(name)
+    return True
+
+
+def _set_frontmatter_desc(skill_md, desc):
+    clean = ' '.join(str(desc or '').splitlines()).strip()
+    if not clean:
+        raise ValueError('description 不能为空')
+    quoted = json.dumps(clean, ensure_ascii=False)
+    text = open(skill_md, encoding='utf-8', errors='ignore').read()
+    m = re.match(r'^(---\s*\n)(.*?)(\n---(?:\n|$))', text, re.S)
+    if m:
+        body = m.group(2)
+        lines = body.split('\n')
+        out = []
+        replaced = False
+        i = 0
+        while i < len(lines):
+            if not replaced and re.match(r'^description:\s*(.*)$', lines[i]):
+                val = re.match(r'^description:\s*(.*)$', lines[i]).group(1).strip()
+                out.append(f'description: {quoted}')
+                replaced = True
+                i += 1
+                if val in ('', '>', '|', '>-', '|-'):
+                    while i < len(lines) and lines[i].startswith((' ', '\t')):
+                        i += 1
+                continue
+            out.append(lines[i])
+            i += 1
+        if not replaced:
+            out.append(f'description: {quoted}')
+        new_text = m.group(1) + '\n'.join(out) + m.group(3) + text[m.end():]
+    else:
+        new_text = f'---\ndescription: {quoted}\n---\n\n{text}'
+    tmp = skill_md + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(new_text)
+    os.replace(tmp, skill_md)
 
 
 def doctor_report():
     """Structured health report for CLI + web panel."""
     s, (cat, conflicts) = load_state(), catalog_with_conflicts()
-    issues = []
+    ignored_list = list(dict.fromkeys(k for k in (s.get('doctor_ignored') or []) if isinstance(k, str) and k))
+    ignored_set = set(ignored_list)
+    snap_cache = {}
+    all_issues = []
+
+    def get_snap(path):
+        rp = os.path.realpath(path)
+        if rp not in snap_cache:
+            snap_cache[rp] = _skill_dir_snapshot(rp)
+        return snap_cache[rp]
+
     for origin, n, p1, p2 in conflicts:
-        issues.append(_issue(
+        key = _issue_key('conflict', origin, n)
+        s1, m1 = get_snap(p1)
+        s2, m2 = get_snap(p2)
+        same = (s1 is not None and s2 is not None and s1 == s2)
+        dstats = None if same else _diff_stats(s1, s2)
+        all_issues.append(_issue(
             'conflict', origin, f'重名冲突: {p1.replace(H, "~")} vs {p2.replace(H, "~")}',
-            name=n, hint='同名 skill 只会启用其中一个，请合并或改名'))
+            name=n, path=p1,
+            hint='同名 skill 只会启用其中一个；保留其一，另一个会移入回收站',
+            key=key, altPath=p2, sameAsAlt=same,
+            firstMeta=m1, secondMeta=m2, diffStats=dstats))
+
     for a, (label, d) in get_agents().items():
         for n, kind in scan(a).items():
+            key = _issue_key(kind, a, n)
             if kind == 'broken':
-                issues.append(_issue(
+                in_cat = n in cat
+                all_issues.append(_issue(
                     'broken', label, '失效软链', name=n,
                     path=f'{d}/{n}' if d else None,
-                    hint='目标已不存在，可删除该软链或重新 sync'))
+                    hint='仓库中存在同名 skill，可重建软链或移除死链' if in_cat else '目标已不存在，可移除该死链',
+                    key=key, agentId=a, inCatalog=in_cat))
             elif kind == 'native' and n not in NATIVE_ALLOWED:
-                issues.append(_issue(
+                p = f'{d}/{n}' if d else ''
+                in_cat = n in cat
+                has_skill_md = bool(p and os.path.isfile(os.path.join(p, 'SKILL.md')))
+                same_as_cat = None
+                local_meta = None
+                cat_meta = None
+                dstats = None
+                if in_cat and p:
+                    ls, local_meta = get_snap(p)
+                    cs, cat_meta = get_snap(cat[n]['path'])
+                    same_as_cat = (ls is not None and cs is not None and ls == cs)
+                    if not same_as_cat:
+                        dstats = _diff_stats(ls, cs)
+                elif has_skill_md and p:
+                    _, local_meta = get_snap(p)
+                if in_cat and same_as_cat:
+                    hint = '与仓库版本完全一致；改为软链后原目录会备份至回收站，内容/版本不变'
+                elif in_cat:
+                    rel = _mtime_relation(local_meta, cat_meta)
+                    if rel == 'local_newer':
+                        hint = '本地文件时间较新：「收编覆盖」会用本地更新仓库（旧版备份至回收站）；「改用仓库版」会回退到较早版本'
+                    elif rel == 'repo_newer':
+                        hint = '仓库文件时间较新：「改用仓库版」会切换为仓库较新版（本地备份至回收站）；「收编覆盖」会用较早版本覆盖仓库'
+                    else:
+                        hint = '内容不同且时间相近：操作前请核对下方对比（被替换方会备份至回收站）'
+                elif has_skill_md:
+                    hint = '仓库未收录：收编到 vendor/ 会将目录移入仓库并改为软链，内容/版本不变'
+                else:
+                    hint = '真实目录且缺少 SKILL.md，可移入回收站或忽略'
+                all_issues.append(_issue(
                     'native', label, '原生目录（不受管理）', name=n,
-                    path=f'{d}/{n}' if d else None,
-                    hint='真实目录，不是指向 skill-sources 的软链；面板不会改动它'))
+                    path=p or None, hint=hint,
+                    key=key, agentId=a, inCatalog=in_cat,
+                    sameAsCatalog=same_as_cat, hasSkillMd=has_skill_md,
+                    localMeta=local_meta, catalogMeta=cat_meta, diffStats=dstats))
             elif kind == 'external':
-                target = os.path.realpath(f'{d}/{n}') if d else ''
-                issues.append(_issue(
+                p = f'{d}/{n}' if d else ''
+                target = os.path.realpath(p) if p else ''
+                in_cat = n in cat
+                same_as_cat = None
+                local_meta = None
+                cat_meta = None
+                dstats = None
+                if in_cat and target:
+                    ls, local_meta = get_snap(target)
+                    cs, cat_meta = get_snap(cat[n]['path'])
+                    same_as_cat = (ls is not None and cs is not None and ls == cs)
+                    if not same_as_cat:
+                        dstats = _diff_stats(ls, cs)
+                if in_cat and same_as_cat:
+                    hint = '外部目标与仓库内容完全一致；改为仓库软链后统一管理，内容/版本不变（不删外部原文件）'
+                elif in_cat:
+                    rel = _mtime_relation(local_meta, cat_meta)
+                    if rel == 'local_newer':
+                        hint = '外部目标文件时间较新：改为仓库软链会切换为仓库较早版本（不删外部原文件）'
+                    elif rel == 'repo_newer':
+                        hint = '仓库文件时间较新：改为仓库软链会切换为仓库较新版本（不删外部原文件）'
+                    else:
+                        hint = '外部目标与仓库内容不同：改为仓库软链会切换版本（不删外部原文件）'
+                else:
+                    hint = '外部路径软链（常见于应用托管），建议忽略或按需移除（移除不删原文件）'
+                all_issues.append(_issue(
                     'external', label, '指向仓库外的软链', name=n, path=target,
-                    hint='不在 ~/skill-sources 内，更新/删除不会覆盖它'))
+                    hint=hint, key=key, agentId=a, inCatalog=in_cat, target=target,
+                    sameAsCatalog=same_as_cat, localMeta=local_meta,
+                    catalogMeta=cat_meta, diffStats=dstats))
         for n in s['agents'].get(a, []):
             if n not in cat:
-                issues.append(_issue(
+                key = _issue_key('missing', a, n)
+                all_issues.append(_issue(
                     'missing', label, '已启用但仓库里不存在', name=n,
-                    hint='从启用清单移除，或把源码放回 mine/vendor'))
+                    hint='从启用清单移除，或把源码放回 mine/vendor',
+                    key=key, agentId=a))
+
     for n, v in cat.items():
         if not v['desc']:
-            issues.append(_issue(
+            key = _issue_key('no_desc', 'repo', n)
+            all_issues.append(_issue(
                 'no_desc', '仓库', '缺少 description', name=n, path=v.get('path'),
-                hint='在 SKILL.md frontmatter 补 description'))
-    if os.path.isdir(STAGING) and any(not x.startswith('.') for x in os.listdir(STAGING)):
-        issues.append(_issue(
-            'staging', '~/.agents/skills', '有未收编的内容',
-            path=STAGING, hint='运行 skillctl sync 收入 vendor/'))
+                hint='在 SKILL.md frontmatter 补 description',
+                key=key))
+
+    if os.path.isdir(STAGING):
+        for x in sorted(os.listdir(STAGING)):
+            if x.startswith('.'):
+                continue
+            p = os.path.join(STAGING, x)
+            is_link = os.path.islink(p)
+            has_md = (not is_link) and os.path.isfile(os.path.join(p, 'SKILL.md'))
+            target = os.path.realpath(p) if is_link else None
+            key = _issue_key('staging', 'staging', x)
+            if is_link:
+                msg = '软链（sync 会跳过）'
+                hint = '通常由外部应用托管，建议忽略；若不再需要也可移除软链'
+            elif has_md:
+                msg = '未收编的 skill'
+                hint = '点击同步收编到 vendor/'
+            else:
+                msg = '未收编的内容（缺少 SKILL.md）'
+                hint = 'sync 不会收编，可移入回收站或忽略'
+            all_issues.append(_issue(
+                'staging', '~/.agents/skills', msg, name=x, path=p, hint=hint,
+                key=key, isSymlink=is_link, hasSkillMd=has_md,
+                target=target, inCatalog=x in cat))
+
     grok = f'{H}/.grok/config.toml'
     if os.path.exists(grok) and 'skills = false' not in open(grok).read():
-        issues.append(_issue(
+        key = _issue_key('grok_compat', 'grok', 'config')
+        all_issues.append(_issue(
             'grok_compat', 'Grok', '仍会额外读取 ~/.claude/skills 和 ~/.cursor/skills',
-            path=grok, hint='在 config.toml 关闭 skills compat，避免重复加载'))
+            path=grok, hint='打开 config.toml 关闭 skills compat，避免重复加载',
+            key=key))
+
+    by_key = {it['key']: it for it in all_issues}
+    issues = [it for it in all_issues if it['key'] not in ignored_set]
+    ignored_items = []
+    for k in ignored_list:
+        if k in by_key:
+            item = dict(by_key[k])
+            item['ignored'] = True
+            ignored_items.append(item)
+        else:
+            parts = k.split('|', 2)
+            kind = parts[0] if len(parts) > 0 else 'unknown'
+            scope_id = parts[1] if len(parts) > 1 else ''
+            name = parts[2] if len(parts) > 2 else ''
+            ignored_items.append({
+                'key': k, 'kind': kind, 'scope': scope_id, 'name': name,
+                'message': '已忽略（当前未检测到此问题）',
+                'ignored': True, 'stale': True,
+            })
 
     counts = defaultdict(int)
     for it in issues:
@@ -539,6 +867,291 @@ def doctor_report():
         'total': len(issues),
         'counts': dict(counts),
         'issues': issues,
+        'ignoredCount': len(ignored_items),
+        'ignoredItems': ignored_items,
+    }
+
+
+def fix_doctor_issue(body):
+    """Apply a safe, user-initiated remediation from the health check view."""
+    action = (body.get('action') or '').strip()
+    s = load_state()
+    cat = catalog()
+    agents = get_agents()
+    ignored_set = _ignored_set(s)
+    log = []
+    message = '已处理'
+    needs_sync = False
+
+    if action == 'ignore':
+        key = (body.get('key') or '').strip()
+        if not key:
+            raise ValueError('缺少问题标识 key')
+        lst = list(dict.fromkeys(k for k in (s.get('doctor_ignored') or []) if isinstance(k, str) and k))
+        if key not in lst:
+            lst.append(key)
+            s['doctor_ignored'] = lst
+            save_state(s)
+        message = '已忽略该问题（可在「已忽略」中恢复）'
+
+    elif action == 'unignore':
+        if body.get('all'):
+            n = len(s.get('doctor_ignored') or [])
+            s['doctor_ignored'] = []
+            save_state(s)
+            message = f'已恢复 {n} 条已忽略项'
+        else:
+            key = (body.get('key') or '').strip()
+            lst = [k for k in (s.get('doctor_ignored') or []) if k != key]
+            s['doctor_ignored'] = lst
+            save_state(s)
+            message = '已取消忽略'
+
+    elif action == 'reveal':
+        target = _expand_user_path(body.get('path') or '')
+        grok = os.path.normpath(f'{H}/.grok/config.toml')
+        if not target:
+            raise ValueError('缺少路径')
+        nt = os.path.normpath(target)
+        allowed = (nt == grok) or any(_is_under(nt, r) for r in _allowed_reveal_roots())
+        if not allowed:
+            raise ValueError('路径不在允许范围内')
+        if not os.path.lexists(nt):
+            raise ValueError(f'路径不存在: {nt}')
+        subprocess.run(['open', '-R', nt], check=False)
+        message = '已在访达中显示'
+
+    elif action == 'remove_broken':
+        if body.get('all'):
+            removed = 0
+            for a, (label, d) in agents.items():
+                for n, kind in scan(a).items():
+                    if kind == 'broken' and _issue_key('broken', a, n) not in ignored_set:
+                        os.unlink(os.path.join(d, n))
+                        log.append(f'{label}: 移除死链 {n}')
+                        removed += 1
+            message = f'已清理 {removed} 条失效软链'
+        else:
+            a, n = body.get('agentId') or '', body.get('name') or ''
+            if a not in agents or not agents[a][1] or not _safe_entry_name(n):
+                raise ValueError('无效的工具或 skill 名称')
+            p = os.path.join(agents[a][1], n)
+            if not (os.path.islink(p) and not os.path.exists(p)):
+                raise ValueError('该项已不是失效软链')
+            os.unlink(p)
+            log.append(f'{agents[a][0]}: 移除死链 {n}')
+            message = f'已移除失效软链 {n}'
+
+    elif action == 'rebuild_broken':
+        a, n = body.get('agentId') or '', body.get('name') or ''
+        if a not in agents or not agents[a][1] or not _safe_entry_name(n):
+            raise ValueError('无效的工具或 skill 名称')
+        if n not in cat:
+            raise ValueError(f'仓库里找不到 {n}')
+        p = os.path.join(agents[a][1], n)
+        if os.path.islink(p) and not os.path.exists(p):
+            os.unlink(p)
+        elif os.path.lexists(p):
+            raise ValueError('目标位置已存在其他文件，未改动')
+        enabled = s['agents'].setdefault(a, [])
+        if n not in enabled:
+            enabled.append(n)
+        needs_sync = True
+        message = f'已重建 {n} 的软链'
+
+    elif action == 'remove_missing':
+        if body.get('all'):
+            removed = 0
+            for a, (label, _) in agents.items():
+                cur = s['agents'].get(a, [])
+                kept = []
+                for n in cur:
+                    if n not in cat and _issue_key('missing', a, n) not in ignored_set:
+                        log.append(f'{label}: 移除无效启用项 {n}')
+                        removed += 1
+                    else:
+                        kept.append(n)
+                s['agents'][a] = kept
+            save_state(s)
+            message = f'已移除 {removed} 个无效启用项'
+        else:
+            a, n = body.get('agentId') or '', body.get('name') or ''
+            if a not in agents or not _safe_entry_name(n):
+                raise ValueError('无效的工具或 skill 名称')
+            s['agents'][a] = [x for x in s['agents'].get(a, []) if x != n]
+            save_state(s)
+            message = f'已从 {agents[a][0]} 清单移除 {n}'
+
+    elif action == 'unlink_external':
+        n = body.get('name') or ''
+        if not _safe_entry_name(n):
+            raise ValueError('无效的名称')
+        if body.get('scope') == 'staging':
+            p = os.path.join(STAGING, n)
+            if not os.path.islink(p):
+                raise ValueError('目标不是软链')
+            os.unlink(p)
+            log.append(f'~/.agents/skills: 移除软链 {n}')
+            message = f'已移除软链 {n}'
+        else:
+            a = body.get('agentId') or ''
+            if a not in agents or not agents[a][1]:
+                raise ValueError('无效的工具')
+            p = os.path.join(agents[a][1], n)
+            if not (os.path.islink(p) and not in_store(p)):
+                raise ValueError('目标不是外部软链')
+            os.unlink(p)
+            log.append(f'{agents[a][0]}: 移除外部软链 {n}')
+            message = f'已移除外部软链 {n}'
+
+    elif action == 'trash_entry':
+        n = body.get('name') or ''
+        if not _safe_entry_name(n):
+            raise ValueError('无效的名称')
+        if body.get('scope') == 'staging':
+            p = os.path.join(STAGING, n)
+            if not os.path.lexists(p) or os.path.islink(p):
+                raise ValueError('目标不存在或是软链（请用移除软链）')
+            dst = trash(p)
+            log.append(f'移入回收站: {dst.replace(H, "~")}')
+            message = f'已将 {n} 移入回收站'
+        else:
+            a = body.get('agentId') or ''
+            if a not in agents or not agents[a][1]:
+                raise ValueError('无效的工具')
+            p = os.path.join(agents[a][1], n)
+            if not (os.path.isdir(p) and not os.path.islink(p)):
+                raise ValueError('目标不是真实目录')
+            dst = trash(p)
+            log.append(f'移入回收站: {dst.replace(H, "~")}')
+            message = f'已将 {n} 移入回收站'
+
+    elif action == 'use_catalog':
+        if body.get('allSafe'):
+            report = doctor_report()
+            changed = 0
+            for it in report['issues']:
+                if it['kind'] == 'native' and it.get('inCatalog') and it.get('sameAsCatalog') is True:
+                    if _replace_with_store_link(s, it['agentId'], it['name'], cat, log):
+                        changed += 1
+                elif it['kind'] == 'external' and it.get('inCatalog'):
+                    if _replace_with_store_link(s, it['agentId'], it['name'], cat, log):
+                        changed += 1
+            if changed:
+                needs_sync = True
+            message = f'已将 {changed} 处改为仓库软链' if changed else '没有可自动改链的一致项'
+        else:
+            a, n = body.get('agentId') or '', body.get('name') or ''
+            if a not in agents or not agents[a][1] or not _safe_entry_name(n):
+                raise ValueError('无效的工具或 skill 名称')
+            if n not in cat:
+                raise ValueError(f'仓库里找不到 {n}')
+            targets = [a]
+            if body.get('sameNameAll'):
+                for other in agents:
+                    if other == a:
+                        continue
+                    sc_other = scan(other)
+                    kind = sc_other.get(n)
+                    if kind in ('native', 'external') and _issue_key(kind, other, n) not in ignored_set:
+                        targets.append(other)
+            changed = 0
+            for aid in targets:
+                if _replace_with_store_link(s, aid, n, cat, log):
+                    changed += 1
+            needs_sync = True
+            message = f'已将 {changed} 处 {n} 改为仓库软链'
+
+    elif action == 'adopt':
+        a, n = body.get('agentId') or '', body.get('name') or ''
+        origin = body.get('origin') or 'vendor'
+        overwrite = bool(body.get('overwrite'))
+        same_name_all = bool(body.get('sameNameAll'))
+        if origin not in ('vendor', 'mine'):
+            raise ValueError('origin 必须是 vendor 或 mine')
+        if a not in agents or not agents[a][1] or not _safe_entry_name(n):
+            raise ValueError('无效的工具或 skill 名称')
+        src = os.path.join(agents[a][1], n)
+        if not (os.path.isdir(src) and not os.path.islink(src)):
+            raise ValueError('源路径不是真实目录')
+        if not os.path.isfile(os.path.join(src, 'SKILL.md')):
+            raise ValueError('目录内缺少 SKILL.md，无法收编')
+
+        if n in cat:
+            if not overwrite:
+                raise ValueError(f'仓库已存在 {n}，请确认是否覆盖')
+            dst = cat[n]['path']
+            bak = trash(dst)
+            log.append(f'仓库旧版已备份至 {bak.replace(H, "~")}')
+        elif origin == 'mine':
+            dst = os.path.join(MINE, n)
+        else:
+            existing_vendor = {}
+            _scan_root(existing_vendor, VENDOR, 'vendor', '开源 · 独立', '', [])
+            dst = _vendor_dst(n, lock_sources(), existing_vendor)
+
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(src, dst)
+        log.append(f'已收编 {n} -> {dst.replace(H, "~")}')
+
+        cat = catalog()
+        enabled = s['agents'].setdefault(a, [])
+        if n not in enabled:
+            enabled.append(n)
+        changed = 1
+        if same_name_all:
+            for other in agents:
+                if other == a:
+                    continue
+                kind = scan(other).get(n)
+                if kind in ('native', 'external') and _issue_key(kind, other, n) not in ignored_set:
+                    if _replace_with_store_link(s, other, n, cat, log):
+                        changed += 1
+        needs_sync = True
+        message = f'已收编 {n} 并同步 {changed} 处软链'
+
+    elif action == 'resolve_conflict':
+        origin = body.get('origin') or ''
+        n = body.get('name') or ''
+        drop_path = _expand_user_path(body.get('dropPath') or '')
+        keep_path = _expand_user_path(body.get('keepPath') or '')
+        if origin not in ('mine', 'vendor') or not _safe_entry_name(n):
+            raise ValueError('无效的冲突参数')
+        root = MINE if origin == 'mine' else VENDOR
+        if not (drop_path and keep_path and _is_under(drop_path, root) and _is_under(keep_path, root)):
+            raise ValueError('冲突路径不在仓库目录内')
+        if os.path.realpath(drop_path) == os.path.realpath(keep_path):
+            raise ValueError('保留与移除路径不能相同')
+        if os.path.basename(os.path.normpath(drop_path)) != n or not os.path.isfile(os.path.join(drop_path, 'SKILL.md')):
+            raise ValueError('待移除目录不是有效的同名 skill')
+        if not os.path.isfile(os.path.join(keep_path, 'SKILL.md')):
+            raise ValueError('保留目录无效')
+        bak = trash(drop_path)
+        log.append(f'已将冲突目录移入回收站: {bak.replace(H, "~")}')
+        needs_sync = True
+        message = f'已保留一处 {n}，另一处移入回收站'
+
+    elif action == 'set_desc':
+        n = body.get('name') or ''
+        desc = body.get('desc') or ''
+        if n not in cat:
+            raise ValueError(f'仓库里找不到 {n}')
+        _set_frontmatter_desc(os.path.join(cat[n]['path'], 'SKILL.md'), desc)
+        log.append(f'已更新 {n} 的 description')
+        message = f'已补写 {n} 的描述'
+
+    else:
+        raise ValueError(f'未知的处理动作: {action}')
+
+    if needs_sync:
+        log.extend(sync(s))
+
+    return {
+        'ok': True,
+        'message': message,
+        'log': log,
+        'data': api_data(),
+        'doctor': doctor_report(),
     }
 
 
@@ -553,7 +1166,7 @@ def doctor():
             lines.append(f"[{it['scope']}] {it['message']}")
         elif it['kind'] == 'external':
             lines.append(f"[{it['scope']}] {it['message']}: {it.get('name')} -> {it.get('path')}")
-        elif it['kind'] in ('staging', 'grok_compat'):
+        elif it['kind'] == 'grok_compat':
             lines.append(f"[{it['scope']}] {it['message']}")
         else:
             lines.append(f"[{it['scope']}] {it['message']}:{name}{extra}".rstrip(':'))
@@ -1017,7 +1630,847 @@ def update_skills(names=None, check_first=True):
     }
 
 
+# ---------------------------------------------------------------- install
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_EXTRACT_BYTES = 100 * 1024 * 1024
+MAX_EXTRACT_FILES = 5000
+PREVIEW_TTL_SEC = 1800
+INSTALL_SKIP_DIRS = {'.git', 'node_modules', '__MACOSX'}
+INSTALL_SKIP_FILES = {'.DS_Store'}
+_PREVIEW_LOCK = threading.Lock()
+_PREVIEW_STORE = {}
+
+
+class InstallError(Exception):
+    pass
+
+
+def _cleanup_dir(path):
+    if path and os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _cleanup_all_previews():
+    with _PREVIEW_LOCK:
+        items = list(_PREVIEW_STORE.values())
+        _PREVIEW_STORE.clear()
+    for it in items:
+        _cleanup_dir(it.get('dir'))
+
+
+atexit.register(_cleanup_all_previews)
+
+
+def _prune_previews():
+    now = time.time()
+    expired = []
+    with _PREVIEW_LOCK:
+        for tok, it in list(_PREVIEW_STORE.items()):
+            if now - it.get('created', 0) > PREVIEW_TTL_SEC:
+                expired.append(_PREVIEW_STORE.pop(tok))
+    for it in expired:
+        _cleanup_dir(it.get('dir'))
+
+
+def _safe_segment(name):
+    s = (name or '').strip()
+    if not s or s in ('.', '..') or s.startswith(('.', '_')):
+        return None
+    if any(c in s for c in ('/', '\\', '\x00', '\n', '\r')):
+        return None
+    return s
+
+
+def _validate_rel_parts(raw_path):
+    """Validate an archive/upload path against traversal; return list of path parts or raise."""
+    norm = (raw_path or '').replace('\\', '/')
+    if '\x00' in norm or norm.startswith('/') or re.match(r'^[A-Za-z]:', norm):
+        raise InstallError('包含非法绝对路径，已拒绝处理')
+    parts = [p for p in norm.split('/') if p not in ('', '.')]
+    if any(p == '..' for p in parts):
+        raise InstallError('包含非法路径穿越（../），已拒绝处理')
+    return parts
+
+
+def _should_skip_parts(parts):
+    if not parts:
+        return True
+    if any(p in INSTALL_SKIP_DIRS for p in parts[:-1]):
+        return True
+    return parts[-1] in INSTALL_SKIP_FILES or parts[-1] in INSTALL_SKIP_DIRS
+
+
+def _dir_stats(path):
+    count = total = 0
+    for root, dirs, files in os.walk(path):
+        dirs[:] = [d for d in dirs if d not in INSTALL_SKIP_DIRS and not d.startswith('.')]
+        for f in files:
+            if f in INSTALL_SKIP_FILES:
+                continue
+            fp = os.path.join(root, f)
+            try:
+                total += os.path.getsize(fp)
+                count += 1
+            except OSError:
+                pass
+    return count, total
+
+
+def _safe_extract_zip(zip_path, dst_dir):
+    file_count = total_bytes = 0
+    dst_real = os.path.realpath(dst_dir)
+    try:
+        with zipfile.ZipFile(zip_path, 'r') as zf:
+            for info in zf.infolist():
+                parts = _validate_rel_parts(info.filename)
+                if info.is_dir() or _should_skip_parts(parts):
+                    continue
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    raise InstallError('压缩包包含符号链接，已拒绝解压')
+                file_count += 1
+                total_bytes += info.file_size
+                if file_count > MAX_EXTRACT_FILES or total_bytes > MAX_EXTRACT_BYTES:
+                    raise InstallError('压缩包体积或文件数量超过安全上限（100 MB / 5000 文件）')
+                target = os.path.realpath(os.path.join(dst_dir, *parts))
+                if not target.startswith(dst_real + os.sep):
+                    raise InstallError('压缩包路径越界，已拒绝解压')
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with zf.open(info, 'r') as src, open(target, 'wb') as out:
+                    shutil.copyfileobj(src, out, length=65536)
+    except zipfile.BadZipFile:
+        raise InstallError('无效的 ZIP 压缩包')
+
+
+def _safe_extract_tar(tar_path, dst_dir):
+    file_count = total_bytes = 0
+    dst_real = os.path.realpath(dst_dir)
+    try:
+        with tarfile.open(tar_path, 'r:gz') as tf:
+            for member in tf.getmembers():
+                parts = _validate_rel_parts(member.name)
+                if member.isdir() or _should_skip_parts(parts):
+                    continue
+                if not member.isfile():
+                    # Skip symlinks/hardlinks/special devices in remote tarballs
+                    continue
+                file_count += 1
+                total_bytes += member.size
+                if file_count > MAX_EXTRACT_FILES or total_bytes > MAX_EXTRACT_BYTES:
+                    raise InstallError('仓库压缩包体积或文件数量超过安全上限（100 MB / 5000 文件）')
+                target = os.path.realpath(os.path.join(dst_dir, *parts))
+                if not target.startswith(dst_real + os.sep):
+                    raise InstallError('仓库压缩包路径越界，已拒绝解压')
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                with src, open(target, 'wb') as out:
+                    shutil.copyfileobj(src, out, length=65536)
+    except (tarfile.TarError, OSError):
+        raise InstallError('无法解压 GitHub 仓库归档')
+
+
+def _strip_single_root(dir_path):
+    entries = [n for n in os.listdir(dir_path) if n not in INSTALL_SKIP_DIRS and n not in INSTALL_SKIP_FILES]
+    if len(entries) == 1:
+        only = os.path.join(dir_path, entries[0])
+        if os.path.isdir(only):
+            return only, entries[0]
+    return dir_path, ''
+
+
+def _discover_skills_in_dir(scan_root, base_root=None, fallback_name=None, cat=None):
+    """Find skill directories containing SKILL.md under scan_root (up to depth 4)."""
+    if cat is None:
+        cat = catalog()
+    base_root = base_root or scan_root
+    found = []
+    if not os.path.isdir(scan_root):
+        return found
+    for root, dirs, files in os.walk(scan_root):
+        dirs[:] = sorted(d for d in dirs if d not in INSTALL_SKIP_DIRS and not d.startswith('.'))
+        if root.count(os.sep) - scan_root.count(os.sep) > 4:
+            dirs[:] = []
+            continue
+        if 'SKILL.md' not in files:
+            continue
+        fm = frontmatter(os.path.join(root, 'SKILL.md'))
+        rel_dir = os.path.relpath(root, base_root).replace('\\', '/')
+        if rel_dir == '.':
+            skill_path = 'SKILL.md'
+            raw_name = fm.get('name') or fallback_name or ''
+        else:
+            skill_path = f'{rel_dir}/SKILL.md'
+            raw_name = os.path.basename(root)
+        name = _safe_segment(raw_name) or _safe_segment(fm.get('name') or '') or _safe_segment(fallback_name or '')
+        if not name:
+            name = f'skill-{len(found) + 1}'
+        n_files, n_bytes = _dir_stats(root)
+        desc = fm.get('description', '')
+        conflict = None
+        if name in cat:
+            c = cat[name]
+            conflict = {
+                'origin': c['origin'],
+                'path': c['path'].replace(H, '~'),
+                'pack': c.get('pack'),
+            }
+        found.append({
+            'localPath': root,
+            'name': name,
+            'desc': desc,
+            'hasDesc': bool(desc),
+            'skillPath': skill_path,
+            'files': n_files,
+            'bytes': n_bytes,
+            'conflict': conflict,
+            'folderHash': None,
+        })
+        dirs[:] = []
+    return found
+
+
+def parse_github_url(raw):
+    text = (raw or '').strip()
+    if not text:
+        raise InstallError('请输入 GitHub 仓库或目录网址')
+    # git@github.com:owner/repo.git
+    m = re.match(r'^git@github\.com:([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', text)
+    if m:
+        owner, repo = m.group(1), m.group(2)
+        return {'owner': owner, 'repo': repo, 'ref': None, 'subpath': '',
+                'repoUrl': f'https://github.com/{owner}/{repo}'}
+    # owner/repo[#ref]
+    m = re.match(r'^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:#([^\s?#]+))?/?$', text)
+    if m and not text.startswith(('http://', 'https://')):
+        owner, repo, ref = m.group(1), m.group(2), m.group(3)
+        return {'owner': owner, 'repo': repo, 'ref': ref or None, 'subpath': '',
+                'repoUrl': f'https://github.com/{owner}/{repo}'}
+    parsed = urllib.parse.urlparse(text)
+    if parsed.scheme not in ('http', 'https') or parsed.netloc.lower() not in ('github.com', 'www.github.com'):
+        raise InstallError('目前仅支持 GitHub 仓库或目录链接（如 https://github.com/owner/repo）')
+    parts = [urllib.parse.unquote(p) for p in parsed.path.split('/') if p]
+    if len(parts) < 2:
+        raise InstallError('GitHub 链接格式不完整，需包含 owner/repo')
+    owner = parts[0]
+    repo = parts[1].removesuffix('.git')
+    if not re.match(r'^[A-Za-z0-9_.-]+$', owner) or not re.match(r'^[A-Za-z0-9_.-]+$', repo):
+        raise InstallError('无效的 GitHub 仓库名称')
+    ref = None
+    subpath = ''
+    if len(parts) >= 4 and parts[2] in ('tree', 'blob'):
+        ref = parts[3]
+        tail = parts[4:]
+        if parts[2] == 'blob' and tail and tail[-1].lower() == 'skill.md':
+            tail = tail[:-1]
+        subpath = '/'.join(tail)
+    elif len(parts) > 2:
+        raise InstallError('无法识别该 GitHub 子路径，请使用 /tree/<分支>/<目录> 格式')
+    if subpath:
+        subpath = '/'.join(_validate_rel_parts(subpath))
+    return {'owner': owner, 'repo': repo, 'ref': ref, 'subpath': subpath,
+            'repoUrl': f'https://github.com/{owner}/{repo}'}
+
+
+def _download_github_tarball(owner_repo, ref, tar_path):
+    url = f'https://api.github.com/repos/{owner_repo}/tarball'
+    if ref:
+        url += '/' + urllib.parse.quote(ref, safe='/')
+    headers = {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'skillctl',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+    token = _github_token()
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(url, headers=headers)
+    total = 0
+    with urllib.request.urlopen(req, timeout=60) as resp, open(tar_path, 'wb') as out:
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_UPLOAD_BYTES:
+                raise InstallError('仓库归档超过 50 MB 上限')
+            out.write(chunk)
+
+
+def _fetch_github_to_dir(parsed, tmp_dir):
+    owner_repo = f"{parsed['owner']}/{parsed['repo']}"
+    ref = parsed.get('ref')
+    repo_dir = os.path.join(tmp_dir, 'repo')
+    warnings = []
+    commit = ''
+    tar_err = None
+
+    tar_path = os.path.join(tmp_dir, 'repo.tar.gz')
+    extract_dir = os.path.join(tmp_dir, 'extract')
+    os.makedirs(extract_dir, exist_ok=True)
+    try:
+        _download_github_tarball(owner_repo, ref, tar_path)
+        _safe_extract_tar(tar_path, extract_dir)
+        inner, top_name = _strip_single_root(extract_dir)
+        if top_name:
+            m = re.search(r'-([0-9a-f]{7,40})$', top_name)
+            if m:
+                commit = m.group(1)
+        shutil.move(inner, repo_dir)
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, InstallError, OSError) as e:
+        tar_err = e
+        if isinstance(e, InstallError) and '安全上限' in str(e):
+            raise
+    finally:
+        if os.path.exists(tar_path):
+            os.remove(tar_path)
+        _cleanup_dir(extract_dir)
+
+    if not os.path.isdir(repo_dir):
+        if not shutil.which('git'):
+            raise InstallError(f'拉取 GitHub 仓库失败：{tar_err}')
+        cmd = ['git', 'clone', '--depth', '1']
+        if ref:
+            cmd += ['--branch', ref]
+        cmd += [f"{parsed['repoUrl']}.git", repo_dir]
+        env = os.environ.copy()
+        env['GIT_TERMINAL_PROMPT'] = '0'
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=90, env=env)
+        except subprocess.TimeoutExpired:
+            raise InstallError('拉取 GitHub 仓库超时（90s），请检查网络或稍后重试')
+        if r.returncode != 0:
+            detail = (r.stderr or r.stdout or str(tar_err)).strip().splitlines()
+            msg = detail[-1][:180] if detail else str(tar_err)
+            raise InstallError(f'无法拉取 {owner_repo}：{msg}（私有仓库请先配置 GITHUB_TOKEN 或 gh auth login）')
+        head = _git(repo_dir, 'rev-parse', 'HEAD')
+        if head.returncode == 0:
+            commit = head.stdout.strip()
+        warnings.append('Tarball 接口受限或不可达，已回退至 git clone')
+
+    tree = _fetch_repo_tree(owner_repo, ref or None)
+    if tree and tree.get('sha') and len(commit) < 40:
+        commit = tree['sha']
+    if not tree:
+        warnings.append('未拉取到远程 tree SHA，安装后暂不写入 .skill-lock.json 自动追踪')
+    return repo_dir, commit, tree, warnings
+
+
+def _public_skill_item(idx, sk):
+    return {
+        'id': str(idx),
+        'name': sk['name'],
+        'desc': sk['desc'],
+        'hasDesc': sk['hasDesc'],
+        'skillPath': sk['skillPath'],
+        'files': sk['files'],
+        'bytes': sk['bytes'],
+        'conflict': sk['conflict'],
+        'tracked': bool(sk.get('folderHash')),
+    }
+
+
+def _store_preview(entry):
+    _prune_previews()
+    tok = uuid.uuid4().hex
+    entry['created'] = time.time()
+    with _PREVIEW_LOCK:
+        _PREVIEW_STORE[tok] = entry
+    return tok
+
+
+def _format_preview_response(tok, entry):
+    skills = entry['skills']
+    default_origin = entry.get('defaultOrigin', 'vendor')
+    suggested_pack = entry.get('suggestedPack') or ''
+    return {
+        'token': tok,
+        'source': entry['source'],
+        'repo': entry.get('repo', ''),
+        'repoUrl': entry.get('repoUrl', ''),
+        'ref': entry.get('ref') or '',
+        'subpath': entry.get('subpath') or '',
+        'suggestedPack': suggested_pack,
+        'defaultOrigin': default_origin,
+        'tracked': any(sk.get('folderHash') for sk in skills),
+        'warnings': entry.get('warnings', []),
+        'rejected': entry.get('rejected', []),
+        'skills': [_public_skill_item(i, sk) for i, sk in enumerate(skills)],
+    }
+
+
+def preview_github_install(raw_url):
+    parsed = parse_github_url(raw_url)
+    tmp_dir = tempfile.mkdtemp(prefix='skillctl-gh-')
+    try:
+        repo_dir, commit, tree, warnings = _fetch_github_to_dir(parsed, tmp_dir)
+        scan_root = os.path.join(repo_dir, *parsed['subpath'].split('/')) if parsed['subpath'] else repo_dir
+        if not os.path.isdir(scan_root):
+            raise InstallError(f"仓库中不存在子目录：{parsed['subpath']}")
+        fallback = os.path.basename(scan_root.rstrip('/')) if parsed['subpath'] else parsed['repo']
+        skills = _discover_skills_in_dir(scan_root, base_root=repo_dir, fallback_name=fallback)
+        if not skills:
+            raise InstallError('未在该地址下找到任何 SKILL.md，请确认链接指向 Skill 目录或包含 Skill 的仓库')
+        if tree:
+            for sk in skills:
+                sk['folderHash'] = _folder_hash_from_tree(tree, sk['skillPath'])
+        entry = {
+            'dir': tmp_dir,
+            'source': 'github',
+            'repo': f"{parsed['owner']}/{parsed['repo']}",
+            'repoUrl': parsed['repoUrl'],
+            'ref': parsed['ref'],
+            'subpath': parsed['subpath'],
+            'commit': commit,
+            'suggestedPack': _safe_segment(parsed['repo']) if len(skills) > 1 else '',
+            'defaultOrigin': 'vendor',
+            'warnings': warnings,
+            'rejected': [],
+            'skills': skills,
+        }
+        tok = _store_preview(entry)
+        return _format_preview_response(tok, entry)
+    except Exception:
+        _cleanup_dir(tmp_dir)
+        raise
+
+
+def _attach_or_create_upload_preview(existing_token, new_skills, new_rejected, slot_dir):
+    _prune_previews()
+    with _PREVIEW_LOCK:
+        cur = _PREVIEW_STORE.get(existing_token) if existing_token else None
+        if cur and cur.get('source') == 'upload':
+            cur['skills'].extend(new_skills)
+            cur['rejected'].extend(new_rejected)
+            cur['created'] = time.time()
+            return existing_token, cur
+    entry = {
+        'dir': slot_dir,
+        'source': 'upload',
+        'repo': '',
+        'repoUrl': '',
+        'ref': None,
+        'subpath': '',
+        'commit': '',
+        'suggestedPack': '',
+        'defaultOrigin': 'mine',
+        'warnings': [],
+        'rejected': list(new_rejected),
+        'skills': list(new_skills),
+    }
+    tok = _store_preview(entry)
+    return tok, entry
+
+
+def _upload_slot(existing_token):
+    with _PREVIEW_LOCK:
+        cur = _PREVIEW_STORE.get(existing_token) if existing_token else None
+        base = cur['dir'] if (cur and cur.get('source') == 'upload' and os.path.isdir(cur['dir'])) else None
+    created_root = None
+    if base is None:
+        created_root = tempfile.mkdtemp(prefix='skillctl-up-')
+        base = created_root
+    slot = os.path.join(base, f'item-{uuid.uuid4().hex[:8]}')
+    os.makedirs(slot, exist_ok=True)
+    return created_root or base, slot, created_root is not None
+
+
+def preview_upload_zip(data, filename, existing_token=None):
+    label = os.path.basename((filename or 'upload.zip').replace('\\', '/')) or 'upload.zip'
+    root_dir, slot_dir, owns_root = _upload_slot(existing_token)
+    zip_path = os.path.join(slot_dir, '__upload__.zip')
+    rejected = []
+    skills = []
+    try:
+        with open(zip_path, 'wb') as out:
+            out.write(data)
+        extract_dir = os.path.join(slot_dir, 'content')
+        os.makedirs(extract_dir, exist_ok=True)
+        _safe_extract_zip(zip_path, extract_dir)
+        fallback = os.path.splitext(label)[0]
+        skills = _discover_skills_in_dir(extract_dir, base_root=extract_dir, fallback_name=fallback)
+        for sk in skills:
+            sk['sourceFile'] = label
+        if not skills:
+            rejected.append({'file': label, 'reason': '未找到任何 SKILL.md'})
+    except InstallError as e:
+        rejected.append({'file': label, 'reason': str(e)})
+    finally:
+        if os.path.exists(zip_path):
+            os.remove(zip_path)
+    tok, entry = _attach_or_create_upload_preview(existing_token, skills, rejected, root_dir)
+    if owns_root and entry['dir'] != root_dir:
+        _cleanup_dir(root_dir)
+    return _format_preview_response(tok, entry)
+
+
+def preview_upload_files(files, existing_token=None):
+    if not isinstance(files, list) or not files:
+        raise InstallError('未收到任何上传文件')
+    root_dir, slot_dir, owns_root = _upload_slot(existing_token)
+    extract_dir = os.path.join(slot_dir, 'content')
+    os.makedirs(extract_dir, exist_ok=True)
+    dst_real = os.path.realpath(extract_dir)
+    total_bytes = file_count = 0
+    rejected = []
+    skills = []
+    top_label = '本地文件夹'
+    try:
+        for item in files:
+            raw_path = item.get('path') or ''
+            parts = _validate_rel_parts(raw_path)
+            if not parts:
+                continue
+            if top_label == '本地文件夹':
+                top_label = parts[0]
+            if _should_skip_parts(parts):
+                continue
+            try:
+                content = base64.b64decode(item.get('b64') or '', validate=True)
+            except ValueError:
+                raise InstallError(f'文件编码无效：{raw_path}')
+            file_count += 1
+            total_bytes += len(content)
+            if file_count > MAX_EXTRACT_FILES or total_bytes > MAX_EXTRACT_BYTES:
+                raise InstallError('上传目录体积或文件数量超过安全上限（100 MB / 5000 文件）')
+            target = os.path.realpath(os.path.join(extract_dir, *parts))
+            if not target.startswith(dst_real + os.sep):
+                raise InstallError('上传路径越界，已拒绝处理')
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, 'wb') as out:
+                out.write(content)
+        skills = _discover_skills_in_dir(extract_dir, base_root=extract_dir, fallback_name=top_label)
+        for sk in skills:
+            sk['sourceFile'] = top_label
+        if not skills:
+            rejected.append({'file': top_label, 'reason': '未找到任何 SKILL.md'})
+    except InstallError as e:
+        rejected.append({'file': top_label, 'reason': str(e)})
+    tok, entry = _attach_or_create_upload_preview(existing_token, skills, rejected, root_dir)
+    if owns_root and entry['dir'] != root_dir:
+        _cleanup_dir(root_dir)
+    return _format_preview_response(tok, entry)
+
+
+def cancel_install_preview(token):
+    if not token:
+        return
+    with _PREVIEW_LOCK:
+        entry = _PREVIEW_STORE.pop(token, None)
+    if entry:
+        _cleanup_dir(entry.get('dir'))
+
+
+def _write_lock_entries(updates):
+    if not updates:
+        return
+    try:
+        data = json.load(open(LOCK)) if os.path.exists(LOCK) else {}
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault('version', 3)
+    skills = data.setdefault('skills', {})
+    now_iso = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
+    for name, meta in updates.items():
+        prev = skills.get(name) if isinstance(skills.get(name), dict) else {}
+        rec = {
+            'installedAt': prev.get('installedAt') or now_iso,
+            'updatedAt': now_iso,
+            'source': meta['source'],
+            'sourceType': 'github',
+            'sourceUrl': meta['sourceUrl'],
+            'skillPath': meta['skillPath'],
+            'skillFolderHash': meta['skillFolderHash'],
+        }
+        if meta.get('commit'):
+            rec['commit'] = meta['commit']
+        if meta.get('ref'):
+            rec['ref'] = meta['ref']
+        skills[name] = rec
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    tmp = LOCK + '.tmp'
+    json.dump(data, open(tmp, 'w'), indent=2, ensure_ascii=False)
+    os.replace(tmp, LOCK)
+
+
+def _unique_skill_name(base, taken):
+    if base not in taken:
+        return base
+    i = 2
+    while f'{base}-{i}' in taken:
+        i += 1
+    return f'{base}-{i}'
+
+
+def commit_install(token, origin, pack_name, enable_agents, item_actions):
+    _prune_previews()
+    if origin not in ('mine', 'vendor'):
+        raise InstallError('目标源目录只能是 mine 或 vendor')
+    pack = ''
+    if (pack_name or '').strip():
+        pack = _safe_segment(pack_name)
+        if not pack:
+            raise InstallError('组包名称不合法（不能包含斜杠、空字符或以 . / _ 开头）')
+    with _PREVIEW_LOCK:
+        entry = _PREVIEW_STORE.get(token)
+    if not entry:
+        raise InstallError('预览会话已过期，请重新解析或上传')
+
+    base_root = MINE if origin == 'mine' else VENDOR
+    os.makedirs(base_root, exist_ok=True)
+    target_root = os.path.join(base_root, pack) if pack else base_root
+    if os.path.realpath(target_root) != os.path.realpath(base_root) and not os.path.realpath(target_root).startswith(os.path.realpath(base_root) + os.sep):
+        raise InstallError('目标路径越界')
+
+    action_map = {}
+    for row in (item_actions or []):
+        action_map[str(row.get('id', ''))] = row.get('action', 'skip')
+
+    cat = catalog()
+    taken = set(cat.keys())
+    valid_agents = set(get_agents().keys())
+    wanted_agents = [a for a in (enable_agents or []) if a in valid_agents]
+    installed = []
+    skipped = []
+    errors = []
+    lock_updates = {}
+    state = load_state()
+
+    try:
+        for idx, sk in enumerate(entry['skills']):
+            act = action_map.get(str(idx), 'skip')
+            if act == 'skip':
+                skipped.append(sk['name'])
+                continue
+            if act not in ('install', 'overwrite', 'rename'):
+                errors.append({'name': sk['name'], 'error': f'未知操作: {act}'})
+                continue
+
+            existing = cat.get(sk['name'])
+            if existing and existing['origin'] == 'mine' and origin == 'vendor' and act == 'overwrite':
+                errors.append({'name': sk['name'], 'error': 'mine/ 同名项优先级高于 vendor/，请切换到 mine/ 或改名/跳过'})
+                continue
+
+            backup_path = None
+            status = 'added'
+            dst_name = sk['name']
+            if act == 'rename' or (act == 'install' and sk['name'] in taken):
+                dst_name = _unique_skill_name(sk['name'], taken)
+                dst = os.path.join(target_root, dst_name)
+                if dst_name != sk['name']:
+                    status = 'renamed'
+            elif act == 'overwrite' and existing and existing['origin'] == origin:
+                dst = existing['path']
+                status = 'overwritten'
+            else:
+                dst = os.path.join(target_root, dst_name)
+                if os.path.exists(dst):
+                    status = 'overwritten'
+
+            dst_real = os.path.realpath(dst)
+            root_real = os.path.realpath(base_root)
+            if not dst_real.startswith(root_real + os.sep):
+                errors.append({'name': sk['name'], 'error': '目标写入路径越界'})
+                continue
+
+            if os.path.exists(dst):
+                backup_path = trash(dst).replace(H, '~')
+
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copytree(
+                sk['localPath'], dst, symlinks=False,
+                ignore=shutil.ignore_patterns('.git', 'node_modules', '__MACOSX', '.DS_Store'),
+            )
+            taken.add(dst_name)
+            cat[dst_name] = {'path': dst, 'origin': origin, 'pack': pack or None}
+
+            tracked = False
+            if entry['source'] == 'github' and origin == 'vendor' and sk.get('folderHash') and status != 'renamed':
+                lock_updates[dst_name] = {
+                    'source': entry['repo'],
+                    'sourceUrl': f"{entry['repoUrl']}.git",
+                    'skillPath': sk['skillPath'],
+                    'skillFolderHash': sk['folderHash'],
+                    'commit': entry.get('commit') or '',
+                    'ref': entry.get('ref') or '',
+                }
+                tracked = True
+
+            enabled_for = []
+            for aid in wanted_agents:
+                cur = state['agents'].setdefault(aid, [])
+                if dst_name not in cur:
+                    cur.append(dst_name)
+                enabled_for.append(aid)
+
+            installed.append({
+                'name': dst_name,
+                'originalName': sk['name'],
+                'origin': origin,
+                'pack': pack or (existing.get('pack') if status == 'overwritten' and existing else None),
+                'path': dst.replace(H, '~'),
+                'status': status,
+                'backup': backup_path,
+                'tracked': tracked,
+                'agents': enabled_for,
+            })
+
+        if lock_updates:
+            _write_lock_entries(lock_updates)
+        sync_log = sync(state)
+    finally:
+        cancel_install_preview(token)
+
+    return {
+        'installed': installed,
+        'skipped': skipped,
+        'errors': errors,
+        'log': sync_log,
+        'data': api_data(),
+        'doctor': doctor_report(),
+    }
+
+
 # ---------------------------------------------------------------- web panel
+def _read_json_safe(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _plugin_skill_entries(plugin_dir, plugin_name, version, has_mcp, has_hooks, display_name=None):
+    """Collect read-only skill entries under <plugin_dir>/skills/*/SKILL.md."""
+    out = {}
+    skills_dir = os.path.join(plugin_dir, 'skills')
+    if not os.path.isdir(skills_dir):
+        return out
+    try:
+        names = sorted(os.listdir(skills_dir))
+    except OSError:
+        return out
+    for n in names:
+        if n.startswith('.'):
+            continue
+        sp = os.path.join(skills_dir, n)
+        md = os.path.join(sp, 'SKILL.md')
+        if not (os.path.isdir(sp) and os.path.isfile(md)):
+            continue
+        try:
+            mt = os.stat(md).st_mtime
+            mtime = time.strftime('%Y-%m-%d %H:%M', time.localtime(mt))
+        except OSError:
+            mtime = None
+        entry = {
+            'plugin': plugin_name,
+            'version': str(version) if version else None,
+            'path': sp.replace(H, '~') if sp.startswith(H) else sp,
+            'hasMcp': bool(has_mcp),
+            'hasHooks': bool(has_hooks),
+            'mtime': mtime,
+        }
+        if display_name and display_name != plugin_name:
+            entry['displayName'] = display_name
+        out[n] = entry
+    return out
+
+
+def _scan_dir_plugins(root, manifest_rels, mcp_rels, hooks_rels):
+    out = {}
+    if not os.path.isdir(root):
+        return out
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return out
+    for name in names:
+        if name.startswith('.'):
+            continue
+        pdir = os.path.join(root, name)
+        if not os.path.isdir(pdir):
+            continue
+        meta = {}
+        for rel in manifest_rels:
+            mp = os.path.join(pdir, rel)
+            if os.path.isfile(mp):
+                meta = _read_json_safe(mp)
+                break
+        has_mcp = any(os.path.exists(os.path.join(pdir, rel)) for rel in mcp_rels)
+        has_hooks = any(os.path.exists(os.path.join(pdir, rel)) for rel in hooks_rels)
+        out.update(_plugin_skill_entries(
+            pdir,
+            meta.get('name') or name,
+            meta.get('version'),
+            has_mcp,
+            has_hooks,
+            meta.get('displayName'),
+        ))
+    return out
+
+
+def _scan_agent_plugins(agent_id):
+    """Read-only index of skills provided by installed/enabled local plugins.
+
+    Only scans known active locations (never large cache/ trees blindly).
+    """
+    if agent_id == 'antigravity':
+        return _scan_dir_plugins(
+            f'{H}/.gemini/config/plugins',
+            ('plugin.json',),
+            ('mcp_config.json', 'mcp.json'),
+            ('hooks.json', 'hooks'),
+        )
+    if agent_id == 'cursor':
+        return _scan_dir_plugins(
+            f'{H}/.cursor/plugins/local',
+            ('.cursor-plugin/plugin.json', 'plugin.json'),
+            ('mcp.json', 'mcp_config.json'),
+            ('hooks', 'hooks.json'),
+        )
+    if agent_id == 'claude':
+        installed = _read_json_safe(f'{H}/.claude/plugins/installed_plugins.json').get('plugins') or {}
+        enabled_map = _read_json_safe(f'{H}/.claude/settings.json').get('enabledPlugins') or {}
+        if not isinstance(installed, dict) or not isinstance(enabled_map, dict):
+            return {}
+        out = {}
+        for pkey, entries in sorted(installed.items()):
+            if enabled_map.get(pkey) is False:
+                continue
+            if not isinstance(entries, list) or not entries:
+                continue
+            chosen = next((e for e in entries if isinstance(e, dict) and e.get('scope') == 'user'), None)
+            if chosen is None:
+                chosen = next((e for e in entries if isinstance(e, dict)), None)
+            if not chosen:
+                continue
+            pdir = chosen.get('installPath') or ''
+            if not pdir or not os.path.isdir(pdir):
+                continue
+            meta = {}
+            for rel in ('.claude-plugin/plugin.json', 'plugin.json'):
+                mp = os.path.join(pdir, rel)
+                if os.path.isfile(mp):
+                    meta = _read_json_safe(mp)
+                    break
+            has_mcp = any(os.path.exists(os.path.join(pdir, rel)) for rel in ('.mcp.json', 'mcp_config.json', 'mcp.json'))
+            has_hooks = any(os.path.exists(os.path.join(pdir, rel)) for rel in ('hooks/hooks.json', 'hooks.json'))
+            fallback_name = pkey.split('@', 1)[0]
+            out.update(_plugin_skill_entries(
+                pdir,
+                meta.get('name') or fallback_name,
+                meta.get('version') or chosen.get('version'),
+                has_mcp,
+                has_hooks,
+                meta.get('displayName'),
+            ))
+        return out
+    return {}
+
+
 def api_data(update_info=None):
     s, cat = load_state(), catalog()
     lock, pack_remotes = load_lock(), {}
@@ -1026,7 +2479,8 @@ def api_data(update_info=None):
         sc = scan(a)
         agents.append({'id': a, 'label': label, 'dir': d.replace(H, '~') if d else None,
                        'enabled': [n for n in s['agents'].get(a, []) if n in cat],
-                       'native': sorted(n for n, k in sc.items() if k in ('native', 'external'))})
+                       'native': sorted(n for n, k in sc.items() if k in ('native', 'external')),
+                       'plugins': _scan_agent_plugins(a)})
     skills = []
     for n, v in cat.items():
         repo = resolve_repo_url(n, v, lock.get(n), pack_remotes)
@@ -1073,24 +2527,59 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': 'not found'})
 
     def do_POST(self):
+        path = self.path.split('?', 1)[0]
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+            length = int(self.headers.get('Content-Length', 0) or 0)
+            if path == '/api/install/preview-upload':
+                if length <= 0:
+                    raise InstallError('上传内容为空')
+                if length > MAX_UPLOAD_BYTES:
+                    raise InstallError('上传内容超过 50 MB 上限')
+                raw = self.rfile.read(length)
+                ctype = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip().lower()
+                if ctype == 'application/json':
+                    body = json.loads(raw or b'{}')
+                    result = preview_upload_files(body.get('files'), body.get('token'))
+                else:
+                    fname = urllib.parse.unquote(self.headers.get('X-Filename') or 'upload.zip')
+                    tok = (self.headers.get('X-Preview-Token') or '').strip() or None
+                    result = preview_upload_zip(raw, fname, tok)
+                self.send(200, result)
+                return
+
+            if length > MAX_UPLOAD_BYTES:
+                raise InstallError('请求体超过大小限制')
+            body = json.loads(self.rfile.read(length) or b'{}')
             s = load_state()
-            if self.path == '/api/set':  # {agent, skills: [...], on: bool}
+            if path == '/api/install/preview-github':
+                self.send(200, preview_github_install(body.get('url') or ''))
+            elif path == '/api/install/commit':
+                res = commit_install(
+                    body.get('token') or '',
+                    body.get('origin') or 'vendor',
+                    body.get('pack') or '',
+                    body.get('enableAgents') or [],
+                    body.get('items') or [],
+                )
+                self.send(200, res)
+            elif path == '/api/install/cancel':
+                cancel_install_preview(body.get('token') or '')
+                self.send(200, {'ok': True})
+            elif path == '/api/set':  # {agent, skills: [...], on: bool}
                 cur = set(s['agents'][body['agent']])
                 cur = cur | set(body['skills']) if body['on'] else cur - set(body['skills'])
                 s['agents'][body['agent']] = list(cur)
                 sync(s)
                 self.send(200, api_data())
-            elif self.path == '/api/delete':  # {skills: [...]}
+            elif path == '/api/delete':  # {skills: [...]}
                 names = body.get('skills') or []
                 log = remove_skills(names)
                 self.send(200, {'log': log, 'data': api_data()})
-            elif self.path == '/api/outdated':  # optional {skills: [...]}
+            elif path == '/api/outdated':  # optional {skills: [...]}
                 names = body.get('skills') or None
                 report = save_update_report(outdated(names))
                 self.send(200, {'report': report, 'data': api_data(report)})
-            elif self.path == '/api/update':  # {skills: [...] } or {all: true}
+            elif path == '/api/update':  # {skills: [...] } or {all: true}
                 names = body.get('skills') or None
                 if body.get('all'):
                     names = None
@@ -1099,15 +2588,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'log': result['log'], 'updated': result.get('updated', []),
                                 'removed': result.get('removed', []),
                                 'data': api_data(report)})
-            elif self.path == '/api/pack':
+            elif path == '/api/pack':
                 out = pack(body['agent'])
                 subprocess.run(['open', out])
                 self.send(200, {'path': out})
-            elif self.path == '/api/sync':
+            elif path == '/api/sync':
                 log = sync()
                 self.send(200, {'log': log, 'data': api_data(), 'doctor': doctor_report()})
+            elif path == '/api/doctor/fix':
+                self.send(200, fix_doctor_issue(body))
             else:
                 self.send(404, {'error': 'not found'})
+        except (InstallError, ValueError) as e:
+            self.send(400, {'error': str(e)})
         except Exception as e:
             self.send(500, {'error': str(e)})
 

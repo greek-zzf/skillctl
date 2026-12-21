@@ -249,6 +249,71 @@
     color: #333;
     line-height: 1.4;
   }
+  .issue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    max-width: 340px;
+  }
+  .issue-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #F3F4F6;
+    color: #4B5563;
+  }
+  .issue-badge.ok { background: #ECFDF5; color: #047857; }
+  .issue-badge.diff { background: #FFF7ED; color: #C2410C; }
+  .issue-badge.new { background: #EFF6FF; color: #1D4ED8; }
+  .issue-compare {
+    margin-top: 6px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .issue-compare-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .issue-compare-lbl {
+    font-weight: 650;
+    color: var(--muted);
+    min-width: 34px;
+  }
+  .issue-compare-val {
+    font-family: var(--mono);
+    word-break: break-all;
+  }
+  .issue-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 650;
+  }
+  .issue-tag.newer { background: #ECFDF5; color: #047857; }
+  .issue-tag.older { background: #FFF7ED; color: #C2410C; }
+  .issue-tag.same { background: #ECECE9; color: #4B5563; }
+  @media (max-width: 900px) {
+    .issue-row { grid-template-columns: 1fr; }
+    .issue-actions { justify-content: flex-start; max-width: none; }
+  }
   .nav-btn {
     width: 100%;
     min-height: 34px;
@@ -577,6 +642,7 @@
     margin-top: 6px;
   }
   .agent-dot {
+    position: relative;
     width: 24px;
     height: 24px;
     padding: 0;
@@ -609,6 +675,46 @@
   .agent-dot.on:hover {
     border-color: var(--on);
   }
+  .agent-dot.plugin {
+    opacity: 1;
+    color: inherit;
+    background: var(--brand-soft);
+    border-color: #93C5FD;
+  }
+  .agent-dot.plugin:hover {
+    border-color: var(--brand);
+  }
+  .agent-dot.plugin::after {
+    content: 'P';
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    background: var(--brand);
+    color: #FFFFFF;
+    font-size: 7.5px;
+    font-weight: 700;
+    line-height: 11px;
+    text-align: center;
+    box-shadow: 0 0 0 1px var(--surface);
+    pointer-events: none;
+  }
+  .agent-dot.plugin.on {
+    background: #FFF7ED;
+    border-color: #FB923C;
+  }
+  .agent-dot.plugin.on:hover {
+    border-color: #EA580C;
+  }
+  .agent-dot.plugin.on::after {
+    background: #EA580C;
+  }
+  .plugin-note { color: #1D4ED8; }
+  .plugin-note.conflict { color: #C2410C; font-weight: 500; }
+  .row-status.plugin { color: #1D4ED8; font-weight: 600; }
+  .row-status.conflict { color: #C2410C; font-weight: 600; }
   .agent-dot:focus-visible {
     outline: none;
     box-shadow: var(--focus);
@@ -792,6 +898,460 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Install modal (Option A) */
+  .install-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(23, 23, 23, 0.30);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+  }
+  .install-backdrop.show { display: flex; }
+  .install-dialog {
+    width: min(640px, 100%);
+    max-height: calc(100vh - 40px);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .install-head {
+    padding: 18px 22px 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  .install-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .install-head p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .install-close {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .install-close:hover { background: #F3F3F1; color: var(--ink); }
+  .install-body {
+    padding: 18px 22px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+  }
+  .install-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: #ECECE9;
+  }
+  .install-tabs button {
+    flex: 1;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .install-tabs button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .install-tabs button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .install-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .install-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .install-url-row {
+    display: flex;
+    gap: 8px;
+  }
+  .install-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    outline: none;
+  }
+  .install-input.mono {
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .install-input:focus {
+    border-color: var(--brand);
+    box-shadow: var(--focus);
+  }
+  .install-hint {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .install-hint .mono,
+  .install-mono { font-family: var(--mono); }
+  .install-drop {
+    padding: 24px 18px;
+    border-radius: 10px;
+    border: 1.5px dashed #C7C7C2;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    text-align: center;
+    transition: background .12s, border-color .12s;
+  }
+  .install-drop.drag {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+  }
+  .install-drop-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--brand-soft);
+    color: var(--brand);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .install-drop-title {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .install-drop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .install-err {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--danger-line);
+    background: var(--danger-bg);
+    color: var(--danger);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .install-warn-strip {
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid #FCD34D;
+    background: #FFFBEB;
+    color: #92400E;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .install-summary-strip {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid #BFDBFE;
+    background: var(--brand-soft);
+    color: #1E3A8A;
+    font-size: 12.5px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .install-skill-list {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .install-skill-row {
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: var(--surface);
+  }
+  .install-skill-row:first-child { border-top: 0; }
+  .install-skill-row.warn { background: #FFFBEB; }
+  .install-skill-row.danger { background: var(--danger-bg); }
+  .install-skill-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .install-skill-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+  }
+  .install-skill-check input[type="checkbox"] {
+    margin-top: 3px;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    accent-color: var(--brand);
+  }
+  .install-skill-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .install-skill-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .install-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .install-badge.ok { background: var(--on-soft); color: var(--on); }
+  .install-badge.warn { background: #FEF3C7; color: #92400E; }
+  .install-badge.rm { background: #FEE4E2; color: var(--danger); }
+  .install-badge.muted { background: #ECECE9; color: var(--muted); }
+  .install-skill-desc {
+    font-size: 12px;
+    color: #333333;
+    line-height: 1.4;
+  }
+  .install-skill-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-family: var(--mono);
+    word-break: break-all;
+  }
+  .install-act-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-left: 25px;
+  }
+  .install-act-btn {
+    height: 25px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: #333333;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .install-act-btn.active {
+    border-color: #92400E;
+    background: #92400E;
+    color: #FFFFFF;
+  }
+  .install-skill-row.danger .install-act-btn.active {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: #FFFFFF;
+  }
+  .install-origin-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .install-origin-card {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .install-origin-card.active {
+    border: 1.5px solid var(--brand);
+    background: var(--brand-soft);
+  }
+  .install-origin-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .install-radio {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    border: 1.5px solid #9A9A95;
+    background: #FFFFFF;
+    flex-shrink: 0;
+  }
+  .install-origin-card.active .install-radio {
+    border: 4.5px solid var(--brand);
+  }
+  .install-origin-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+  .install-opts-grid {
+    display: grid;
+    grid-template-columns: 185px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .install-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .install-chip {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .install-chip .ico,
+  .install-chip .ico-logo { width: 13px; height: 13px; }
+  .install-chip.on {
+    border-color: #99D4CC;
+    background: var(--on-soft);
+    color: var(--on);
+    font-weight: 600;
+  }
+  .install-loading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .install-loading .mini-spin {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--line-strong);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    flex-shrink: 0;
+  }
+  .install-result-card {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .install-foot {
+    padding: 13px 22px;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .install-foot-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .install-link-btn {
+    border: 0;
+    background: transparent;
+    color: var(--brand);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0;
+    cursor: pointer;
+  }
+  .install-link-btn:hover { text-decoration: underline; }
+  .install-done-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--on-soft);
+    color: var(--on);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
   @media (max-width: 960px) {
     .groups-col { width: 240px; flex-basis: 240px; }
     .detail { padding: 20px 18px 36px; }
@@ -820,6 +1380,9 @@
       background: var(--danger-bg);
       border-color: var(--danger-line);
     }
+    .install-origin-grid,
+    .install-opts-grid { grid-template-columns: 1fr; }
+    .install-url-row { flex-direction: column; }
   }
 </style>
 </head>
@@ -871,9 +1434,16 @@
   </div>
 </div>
 
+<div id="installModal" class="install-backdrop" role="presentation">
+  <div class="install-dialog" id="installDialog" role="dialog" aria-modal="true" aria-labelledby="installTitle"></div>
+</div>
+<input type="file" id="installZipInput" accept=".zip" multiple hidden>
+<input type="file" id="installDirInput" webkitdirectory directory multiple hidden>
+
 <script>
 const GLOBAL = '__global__';
 const HEALTH = '__health__';
+const HEALTH_IGNORED = '__ignored__';
 const SEARCH_ALL = '__search_all__';
 const ISSUE_LABELS = {
   conflict: '重名冲突',
@@ -885,6 +1455,7 @@ const ISSUE_LABELS = {
   staging: '未收编',
   grok_compat: 'Grok 兼容',
 };
+let healthRenderedIssues = [];
 let D = null;
 let doctorData = null;
 let curAgent = localStorage.getItem('agent') || GLOBAL;
@@ -1108,16 +1679,60 @@ async function runUpdate(skills, label) {
   }
 }
 
+function getAgentPlugin(agentObj, skillName) {
+  return (agentObj && agentObj.plugins && agentObj.plugins[skillName]) || null;
+}
+
+function pluginExtrasText(pl) {
+  const parts = [];
+  if (pl && pl.hasMcp) parts.push('MCP');
+  if (pl && pl.hasHooks) parts.push('hooks');
+  return parts.length ? `含 ${parts.join(' / ')}` : '';
+}
+
+function formatPluginTag(pl) {
+  if (!pl) return '';
+  const ver = pl.version ? ` v${String(pl.version).replace(/^v/i, '')}` : '';
+  const ext = pluginExtrasText(pl);
+  return `${pl.plugin}${ver}${ext ? `（${ext}）` : ''}`;
+}
+
 async function setSkills(skills, on, agentId) {
   if (!skills.length) return;
   const agent = agentId || curAgent;
   if (agent === GLOBAL || agent === HEALTH) return;
+  const agentObj = D.agents.find(a => a.id === agent);
+  const label = shortAgentLabel((agentObj && agentObj.label) || agent);
+  if (on && agentObj) {
+    const conflicts = skills.filter(n => getAgentPlugin(agentObj, n));
+    if (conflicts.length) {
+      let msg;
+      if (conflicts.length === 1) {
+        const n = conflicts[0];
+        const pl = getAgentPlugin(agentObj, n);
+        const lines = [
+          `「${label}」已通过插件提供「${n}」：`,
+          `插件：${formatPluginTag(pl)}`,
+          pl.path ? `路径：${pl.path}` : '',
+          pl.mtime ? `时间：${pl.mtime}` : '',
+          '',
+          '继续开启 skillctl 软链可能会导致重复加载或版本冲突（单靠软链无法替代插件里的 MCP / hooks）。',
+          '确认仍要开启软链吗？',
+        ].filter(x => x !== undefined);
+        msg = lines.filter((x, i) => x !== '' || lines[i - 1] !== '').join('\n');
+      } else {
+        const preview = conflicts.slice(0, 5).map(n => `· ${n}（${formatPluginTag(getAgentPlugin(agentObj, n))}）`).join('\n');
+        const more = conflicts.length > 5 ? `\n· 等共 ${conflicts.length} 个` : '';
+        msg = `「${label}」已通过插件提供以下同名 skill：\n${preview}${more}\n\n继续开启 skillctl 软链可能会导致重复加载或版本冲突。\n确认仍要开启吗？`;
+      }
+      if (!confirm(msg)) return;
+    }
+  }
   const res = await fetch('/api/set', { method: 'POST', body: JSON.stringify({ agent, skills, on }) });
   const data = await res.json();
   if (!res.ok) { toast('操作失败：' + (data.error || res.status)); render(); return; }
   D = data;
   render();
-  const label = shortAgentLabel((D.agents.find(a => a.id === agent) || {}).label || agent);
   toast(`${label} · ${on ? '已开启' : '已关闭'} ${skills.length} 个`);
 }
 
@@ -1170,23 +1785,41 @@ function renderAgentMatrix(skillName, agents) {
   return `<div class="agent-matrix" role="group" aria-label="各 AI 启用状态">
     ${agents.map(a => {
       const on = (a.enabled || []).includes(skillName);
+      const pl = getAgentPlugin(a, skillName);
       const short = shortAgentLabel(a.label);
+      const cls = ['agent-dot', on ? 'on' : '', pl ? 'plugin' : ''].filter(Boolean).join(' ');
+      let title;
+      let ariaLabel;
+      if (on && pl) {
+        title = `${short} · 软链已开启 + 插件 ${formatPluginTag(pl)}（⚠ 重复加载，点击关闭软链） · ${pl.path}`;
+        ariaLabel = `${short} 软链与插件并存`;
+      } else if (pl) {
+        title = `${short} · 插件已提供：${formatPluginTag(pl)}（只读 · ${pl.path}${pl.mtime ? ` · ${pl.mtime}` : ''} · 点击开启软链前将提醒冲突）`;
+        ariaLabel = `${short} 插件已提供`;
+      } else {
+        title = `${short} · ${on ? '已开启（点击关闭）' : '未开启（点击开启）'}`;
+        ariaLabel = `${short} ${on ? '已开启' : '未开启'}`;
+      }
       return `<button type="button"
-        class="agent-dot ${on ? 'on' : ''}"
+        class="${cls}"
         data-mx-agent="${esc(a.id)}"
         data-mx-skill="${esc(skillName)}"
-        title="${esc(short)} · ${on ? '已开启（点击关闭）' : '未开启（点击开启）'}"
+        title="${esc(title)}"
         aria-pressed="${on ? 'true' : 'false'}"
-        aria-label="${esc(short)} ${on ? '已开启' : '未开启'}">${agentIcon(a.id)}</button>`;
+        aria-label="${esc(ariaLabel)}">${agentIcon(a.id)}</button>`;
     }).join('')}
   </div>`;
 }
 
 function renderMatrixLegend(agents) {
   if (!agents.length) return '';
+  const hasPlugins = agents.some(a => a.plugins && Object.keys(a.plugins).length > 0);
+  const hint = hasPlugins
+    ? '亮 = 软链已开 · P = 插件提供 · 橙 = 冲突 · 灰 = 未开 · 点击切换'
+    : '亮 = 已开 · 灰 = 未开 · 点击切换';
   return `<div class="matrix-legend">
     ${agents.map(a => `<span class="matrix-legend-item">${agentIcon(a.id)}<span>${esc(shortAgentLabel(a.label))}</span></span>`).join('')}
-    <span class="hint">亮 = 已开 · 灰 = 未开 · 点击切换</span>
+    <span class="hint">${hint}</span>
   </div>`;
 }
 
@@ -1420,10 +2053,391 @@ function restoreScroll() {
   if (groups) groups.scrollTop = savedScroll.groups;
 }
 
+async function runDoctorFix(payload, progressTitle) {
+  if (busy) return;
+  busy = true;
+  busyLabel = '处理中';
+  render();
+  showProgress(progressTitle || '正在处理…', '操作会尽量备份至 ~/skill-sources/_hub/trash/');
+  try {
+    const res = await fetch('/api/doctor/fix', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast('处理失败：' + (data.error || res.status));
+      return;
+    }
+    if (data.data) D = data.data;
+    if (data.doctor) doctorData = data.doctor;
+    if (healthFilter === HEALTH_IGNORED && !(doctorData && doctorData.ignoredCount)) {
+      healthFilter = 'all';
+      localStorage.setItem('healthFilter', healthFilter);
+    } else if (healthFilter !== 'all' && healthFilter !== HEALTH_IGNORED && !((doctorData && doctorData.counts) || {})[healthFilter]) {
+      healthFilter = 'all';
+      localStorage.setItem('healthFilter', healthFilter);
+    }
+    toast(data.message || '已处理');
+  } catch (e) {
+    toast('处理失败：' + e.message);
+  } finally {
+    hideProgress();
+    busy = false;
+    busyLabel = '';
+    render();
+  }
+}
+
+function formatMetaLine(m) {
+  if (!m) return '未知';
+  const parts = [];
+  if (m.version) parts.push(`v${String(m.version).replace(/^v/i, '')}`);
+  if (m.mtime) parts.push(m.mtime);
+  if (typeof m.files === 'number') parts.push(`${m.files} 个文件`);
+  if (typeof m.bytes === 'number') parts.push(formatBytes(m.bytes));
+  return parts.join(' · ') || '未知';
+}
+
+function compareTrend(a, b) {
+  if (!a || !b || !a.mtimeTs || !b.mtimeTs) return null;
+  if (Math.abs(a.mtimeTs - b.mtimeTs) <= 60) return ['same', '时间相近'];
+  return a.mtimeTs > b.mtimeTs ? ['newer', '较新'] : ['older', '较旧'];
+}
+
+function diffStatsText(ds) {
+  if (!ds) return '';
+  const parts = [];
+  if (ds.added) parts.push(`新增 ${ds.added}`);
+  if (ds.removed) parts.push(`移除 ${ds.removed}`);
+  if (ds.modified) parts.push(`修改 ${ds.modified}`);
+  return parts.join(' / ');
+}
+
+function versionChangeNote(fromMeta, toMeta, fromLabel, toLabel, ds) {
+  const lines = [
+    `${fromLabel}：${formatMetaLine(fromMeta)}`,
+    `${toLabel}：${formatMetaLine(toMeta)}`,
+  ];
+  const fv = fromMeta && fromMeta.version;
+  const tv = toMeta && toMeta.version;
+  if (fv && tv && fv !== tv) {
+    lines.push(`版本变化：v${String(fv).replace(/^v/i, '')} → v${String(tv).replace(/^v/i, '')}`);
+  } else if (fv || tv) {
+    lines.push(`版本变化：${fv ? `v${String(fv).replace(/^v/i, '')}` : '无版本号'} → ${tv ? `v${String(tv).replace(/^v/i, '')}` : '无版本号'}`);
+  }
+  const tr = compareTrend(toMeta, fromMeta);
+  if (tr) {
+    const verdict = tr[0] === 'newer'
+      ? `${toLabel}文件时间更新（疑似升级）`
+      : (tr[0] === 'older' ? `⚠ ${toLabel}文件时间更早（可能回退到旧版本）` : '两侧文件时间相近');
+    lines.push(`${(!fv && !tv) ? '时间对比（无显式版本号）：' : '时间对比：'}${verdict}`);
+  }
+  const dt = diffStatsText(ds);
+  if (dt) lines.push(`文件差异（按 ${toLabel} 替换 ${fromLabel}）：${dt}`);
+  return lines.join('\n');
+}
+
+function issueCompareHtml(it) {
+  if ((it.kind === 'native' || it.kind === 'external') && it.inCatalog && it.localMeta && it.catalogMeta) {
+    const localLbl = it.kind === 'external' ? '外部' : '本地';
+    const localTr = it.sameAsCatalog === false ? compareTrend(it.localMeta, it.catalogMeta) : null;
+    const catTr = it.sameAsCatalog === false ? compareTrend(it.catalogMeta, it.localMeta) : null;
+    const dt = it.sameAsCatalog === false ? diffStatsText(it.diffStats) : '';
+    const noVer = !it.localMeta.version && !it.catalogMeta.version && it.sameAsCatalog === false;
+    return `<div class="issue-compare">
+      <div class="issue-compare-row">
+        <span class="issue-compare-lbl">${localLbl}</span>
+        <span class="issue-compare-val">${esc(formatMetaLine(it.localMeta))}</span>
+        ${localTr ? `<span class="issue-tag ${localTr[0]}">${localTr[1]}</span>` : ''}
+      </div>
+      <div class="issue-compare-row">
+        <span class="issue-compare-lbl">仓库</span>
+        <span class="issue-compare-val">${esc(formatMetaLine(it.catalogMeta))}</span>
+        ${catTr ? `<span class="issue-tag ${catTr[0]}">${catTr[1]}</span>` : ''}
+      </div>
+      ${dt ? `<div class="issue-compare-row"><span class="issue-compare-lbl">差异</span><span>覆盖仓库将：${esc(dt)}${noVer ? '（无显式版本号，按文件时间判断）' : ''}</span></div>` : ''}
+    </div>`;
+  }
+  if (it.kind === 'native' && !it.inCatalog && it.hasSkillMd && it.localMeta) {
+    return `<div class="issue-compare">
+      <div class="issue-compare-row">
+        <span class="issue-compare-lbl">本地</span>
+        <span class="issue-compare-val">${esc(formatMetaLine(it.localMeta))}</span>
+      </div>
+    </div>`;
+  }
+  if (it.kind === 'conflict' && it.firstMeta && it.secondMeta) {
+    const t1 = it.sameAsAlt === false ? compareTrend(it.firstMeta, it.secondMeta) : null;
+    const t2 = it.sameAsAlt === false ? compareTrend(it.secondMeta, it.firstMeta) : null;
+    const dt = it.sameAsAlt === false ? diffStatsText(it.diffStats) : '';
+    return `<div class="issue-compare">
+      <div class="issue-compare-row">
+        <span class="issue-compare-lbl">前者</span>
+        <span class="issue-compare-val">${esc(formatMetaLine(it.firstMeta))}</span>
+        ${t1 ? `<span class="issue-tag ${t1[0]}">${t1[1]}</span>` : ''}
+      </div>
+      <div class="issue-compare-row">
+        <span class="issue-compare-lbl">后者</span>
+        <span class="issue-compare-val">${esc(formatMetaLine(it.secondMeta))}</span>
+        ${t2 ? `<span class="issue-tag ${t2[0]}">${t2[1]}</span>` : ''}
+      </div>
+      ${dt ? `<div class="issue-compare-row"><span class="issue-compare-lbl">差异</span><span>前者相对后者：${esc(dt)}</span></div>` : ''}
+    </div>`;
+  }
+  return '';
+}
+
+function issueBadgeHtml(it) {
+  if (it.ignored && it.stale) return `<span class="issue-badge">已消失</span>`;
+  if (it.kind === 'native') {
+    if (it.inCatalog && it.sameAsCatalog === true) return `<span class="issue-badge ok">与仓库一致</span>`;
+    if (it.inCatalog) return `<span class="issue-badge diff">内容有差异</span>`;
+    if (it.hasSkillMd) return `<span class="issue-badge new">仓库未收录</span>`;
+    return `<span class="issue-badge">缺少 SKILL.md</span>`;
+  }
+  if (it.kind === 'external') {
+    if (!it.inCatalog) return `<span class="issue-badge">外部托管</span>`;
+    return it.sameAsCatalog === false
+      ? `<span class="issue-badge diff">内容有差异</span>`
+      : `<span class="issue-badge ok">仓库已有同名</span>`;
+  }
+  if (it.kind === 'staging') {
+    if (it.isSymlink) return `<span class="issue-badge">软链</span>`;
+    return it.hasSkillMd
+      ? `<span class="issue-badge new">可收编</span>`
+      : `<span class="issue-badge">缺少 SKILL.md</span>`;
+  }
+  if (it.kind === 'broken' && it.inCatalog) {
+    return `<span class="issue-badge ok">仓库可重建</span>`;
+  }
+  return '';
+}
+
+function issueActionsHtml(it, idx, sameNameCounts) {
+  const dis = busy ? 'disabled' : '';
+  const btn = (act, label, cls = '') =>
+    `<button type="button" class="btn ${cls} btn-sm" data-doc-act="${act}" data-doc-idx="${idx}" ${dis}>${esc(label)}</button>`;
+  if (it.ignored) {
+    return btn('unignore', '取消忽略', 'btn-brand');
+  }
+  const sameCnt = (it.name && (it.kind === 'native' || it.kind === 'external'))
+    ? (sameNameCounts[it.name] || 1)
+    : 1;
+  const out = [];
+  switch (it.kind) {
+    case 'native':
+      if (it.inCatalog && it.sameAsCatalog === true) {
+        out.push(btn('use_catalog', '改为软链', 'btn-brand'));
+        if (sameCnt > 1) out.push(btn('use_catalog_all', `全部改链 (${sameCnt})`));
+        out.push(btn('trash_entry', '移入回收站'));
+        out.push(btn('ignore', '忽略'));
+      } else if (it.inCatalog) {
+        out.push(btn('adopt_overwrite', '收编覆盖', 'btn-brand'));
+        if (sameCnt > 1) out.push(btn('adopt_overwrite_all', `覆盖全部 (${sameCnt})`));
+        out.push(btn('use_catalog', '改用仓库版'));
+        out.push(btn('ignore', '忽略'));
+      } else if (it.hasSkillMd) {
+        out.push(btn('adopt', '收编到 vendor/', 'btn-brand'));
+        if (sameCnt > 1) out.push(btn('adopt_all', `收编全部 (${sameCnt})`));
+        out.push(btn('trash_entry', '移入回收站'));
+        out.push(btn('ignore', '忽略'));
+      } else {
+        out.push(btn('trash_entry', '移入回收站', 'btn-danger'));
+        if (it.path) out.push(btn('reveal', '在访达显示'));
+        out.push(btn('ignore', '忽略'));
+      }
+      break;
+    case 'external':
+      if (it.inCatalog) {
+        out.push(btn('use_catalog', '改为仓库软链', 'btn-brand'));
+        if (sameCnt > 1) out.push(btn('use_catalog_all', `全部改链 (${sameCnt})`));
+        out.push(btn('unlink_external', '移除软链'));
+        out.push(btn('ignore', '忽略'));
+      } else {
+        out.push(btn('ignore', '忽略', 'btn-brand'));
+        out.push(btn('unlink_external', '移除软链', 'btn-danger'));
+        if (it.path) out.push(btn('reveal', '在访达显示'));
+      }
+      break;
+    case 'staging':
+      if (it.isSymlink) {
+        out.push(btn('ignore', '忽略', 'btn-brand'));
+        out.push(btn('unlink_external', '移除软链', 'btn-danger'));
+      } else if (it.hasSkillMd) {
+        out.push(btn('sync_staging', '同步收编', 'btn-brand'));
+        out.push(btn('trash_entry', '移入回收站'));
+        out.push(btn('ignore', '忽略'));
+      } else {
+        out.push(btn('trash_entry', '移入回收站', 'btn-danger'));
+        out.push(btn('ignore', '忽略'));
+      }
+      break;
+    case 'broken':
+      if (it.inCatalog) out.push(btn('rebuild_broken', '重建软链', 'btn-brand'));
+      out.push(btn('remove_broken', '移除死链', it.inCatalog ? '' : 'btn-danger'));
+      break;
+    case 'missing':
+      out.push(btn('remove_missing', '从清单移除', 'btn-brand'));
+      break;
+    case 'conflict':
+      out.push(btn('keep_first', '保留前者'));
+      out.push(btn('keep_second', '保留后者'));
+      if (it.path) out.push(btn('reveal', '在访达显示'));
+      break;
+    case 'no_desc':
+      out.push(btn('set_desc', '补写描述', 'btn-brand'));
+      if (it.path) out.push(btn('reveal', '在访达显示'));
+      out.push(btn('ignore', '忽略'));
+      break;
+    case 'grok_compat':
+      if (it.path) out.push(btn('reveal', '在访达显示', 'btn-brand'));
+      out.push(btn('ignore', '忽略'));
+      break;
+    default:
+      out.push(btn('ignore', '忽略'));
+  }
+  return out.join('');
+}
+
+async function handleDoctorAction(act, it) {
+  if (!it || busy) return;
+  if (act === 'ignore') {
+    await runDoctorFix({ action: 'ignore', key: it.key }, '正在忽略…');
+  } else if (act === 'unignore') {
+    await runDoctorFix({ action: 'unignore', key: it.key }, '正在恢复…');
+  } else if (act === 'reveal') {
+    await runDoctorFix({ action: 'reveal', path: it.path }, '正在打开访达…');
+  } else if (act === 'sync_staging') {
+    await runSync();
+  } else if (act === 'remove_broken') {
+    if (!confirm(`确认移除失效软链「${it.name}」（${it.scope}）？`)) return;
+    await runDoctorFix({ action: 'remove_broken', agentId: it.agentId, name: it.name }, '正在移除死链…');
+  } else if (act === 'rebuild_broken') {
+    await runDoctorFix({ action: 'rebuild_broken', agentId: it.agentId, name: it.name }, '正在重建软链…');
+  } else if (act === 'remove_missing') {
+    if (!confirm(`确认从「${it.scope}」启用清单移除「${it.name}」？`)) return;
+    await runDoctorFix({ action: 'remove_missing', agentId: it.agentId, name: it.name }, '正在更新启用清单…');
+  } else if (act === 'unlink_external') {
+    if (!confirm(`确认移除软链「${it.name}」（${it.scope}）？\n不会删除目标原文件。`)) return;
+    await runDoctorFix({
+      action: 'unlink_external',
+      scope: it.kind === 'staging' ? 'staging' : 'agent',
+      agentId: it.agentId,
+      name: it.name,
+    }, '正在移除软链…');
+  } else if (act === 'trash_entry') {
+    if (!confirm(`确认将「${it.name}」（${it.scope}）移入回收站？\n可在 ~/skill-sources/_hub/trash/ 找回。`)) return;
+    await runDoctorFix({
+      action: 'trash_entry',
+      scope: it.kind === 'staging' ? 'staging' : 'agent',
+      agentId: it.agentId,
+      name: it.name,
+    }, '正在移入回收站…');
+  } else if (act === 'use_catalog' || act === 'use_catalog_all') {
+    const all = act === 'use_catalog_all';
+    const localLbl = it.kind === 'external' ? '外部目标' : '本地目录';
+    const head = all
+      ? `将所有未忽略的同名「${it.name}」原生目录/外部软链全部改为指向仓库的软链。`
+      : `将「${it.scope}」里的「${it.name}」改为指向仓库的软链。`;
+    const cmp = (it.localMeta && it.catalogMeta)
+      ? (it.sameAsCatalog === true
+        ? `版本变化：内容完全一致，无变化。\n${localLbl}：${formatMetaLine(it.localMeta)}`
+        : versionChangeNote(it.localMeta, it.catalogMeta, localLbl, '仓库版'))
+      : '';
+    const bak = it.kind === 'external'
+      ? '说明：仅替换软链指向，不会删除外部目标原文件（若同时包含原生目录，原生目录会备份到 ~/skill-sources/_hub/trash/）。'
+      : '说明：原真实目录会备份到 ~/skill-sources/_hub/trash/，可随时找回。';
+    const msg = [head, cmp, bak].filter(Boolean).join('\n\n');
+    if (!confirm(msg)) return;
+    await runDoctorFix({
+      action: 'use_catalog',
+      agentId: it.agentId,
+      name: it.name,
+      sameNameAll: all,
+    }, '正在改为仓库软链…');
+  } else if (act === 'adopt' || act === 'adopt_all') {
+    const all = act === 'adopt_all';
+    const head = all
+      ? `将「${it.scope}」里的「${it.name}」收编到 ~/skill-sources/vendor/，并将其他未忽略的同名处全部改为仓库软链。`
+      : `将「${it.scope}」里的「${it.name}」收编到 ~/skill-sources/vendor/，并将当前目录改为仓库软链。`;
+    const cmp = it.localMeta
+      ? `版本变化：仓库新增收录，内容保持不变。\n待收编版本：${formatMetaLine(it.localMeta)}`
+      : '版本变化：仓库新增收录，内容保持不变。';
+    const bak = all
+      ? '说明：其余被替换的同名目录会备份到 ~/skill-sources/_hub/trash/；未匹配到锁文件的会放在 vendor/' + it.name + '/。'
+      : '说明：原目录会移动到 ~/skill-sources/vendor/ 并由软链替代。';
+    if (!confirm(`${head}\n\n${cmp}\n\n${bak}`)) return;
+    await runDoctorFix({
+      action: 'adopt',
+      agentId: it.agentId,
+      name: it.name,
+      origin: 'vendor',
+      overwrite: false,
+      sameNameAll: all,
+    }, '正在收编 skill…');
+  } else if (act === 'adopt_overwrite' || act === 'adopt_overwrite_all') {
+    const all = act === 'adopt_overwrite_all';
+    const head = all
+      ? `用「${it.scope}」里的「${it.name}」覆盖仓库版本，并将其他未忽略的同名处全部改为指向仓库的软链。`
+      : `用「${it.scope}」里的「${it.name}」覆盖仓库版本，并将当前目录改为指向仓库的软链。`;
+    const cmp = (it.localMeta && it.catalogMeta)
+      ? versionChangeNote(it.catalogMeta, it.localMeta, '原仓库', '本地（将写入仓库）', it.diffStats)
+      : '';
+    const bak = all
+      ? '说明：原仓库版本与其他被替换目录都会备份到 ~/skill-sources/_hub/trash/，可随时找回。'
+      : '说明：原仓库版本会备份到 ~/skill-sources/_hub/trash/，可随时找回。';
+    if (!confirm([head, cmp, bak].filter(Boolean).join('\n\n'))) return;
+    await runDoctorFix({
+      action: 'adopt',
+      agentId: it.agentId,
+      name: it.name,
+      origin: 'vendor',
+      overwrite: true,
+      sameNameAll: all,
+    }, '正在收编并覆盖仓库…');
+  } else if (act === 'keep_first' || act === 'keep_second') {
+    const keepPath = act === 'keep_first' ? it.path : it.altPath;
+    const dropPath = act === 'keep_first' ? it.altPath : it.path;
+    const keepMeta = act === 'keep_first' ? it.firstMeta : it.secondMeta;
+    const dropMeta = act === 'keep_first' ? it.secondMeta : it.firstMeta;
+    const cmp = (keepMeta && dropMeta)
+      ? versionChangeNote(dropMeta, keepMeta, '将移入回收站', '将保留')
+      : '';
+    const head = `确认保留：\n${keepPath}\n\n并移入回收站（~/skill-sources/_hub/trash/）：\n${dropPath}`;
+    if (!confirm([head, cmp].filter(Boolean).join('\n\n'))) return;
+    await runDoctorFix({
+      action: 'resolve_conflict',
+      origin: it.scope,
+      name: it.name,
+      keepPath,
+      dropPath,
+    }, '正在处理重名冲突…');
+  } else if (act === 'set_desc') {
+    const desc = prompt(`为「${it.name}」填写 SKILL.md 的 description（用于面板展示和 AI 触发识别）：`, '');
+    if (desc === null || !desc.trim()) return;
+    await runDoctorFix({ action: 'set_desc', name: it.name, desc: desc.trim() }, '正在写入描述…');
+  }
+}
+
 function renderHealth() {
-  const report = doctorData || { ok: true, total: 0, counts: {}, issues: [] };
+  const report = doctorData || { ok: true, total: 0, counts: {}, issues: [], ignoredCount: 0, ignoredItems: [] };
+  const allIssues = report.issues || [];
+  const ignoredItems = report.ignoredItems || [];
+  const ignoredCount = report.ignoredCount || ignoredItems.length;
+  const isIgnoredView = healthFilter === HEALTH_IGNORED;
   const kinds = Object.keys(ISSUE_LABELS).filter(k => (report.counts || {})[k]);
-  const issues = (report.issues || []).filter(it => healthFilter === 'all' || it.kind === healthFilter);
+  const issues = isIgnoredView
+    ? ignoredItems
+    : allIssues.filter(it => healthFilter === 'all' || it.kind === healthFilter);
+  healthRenderedIssues = issues;
+
+  const sameNameCounts = {};
+  allIssues.forEach(it => {
+    if (it.name && (it.kind === 'native' || it.kind === 'external')) {
+      sameNameCounts[it.name] = (sameNameCounts[it.name] || 0) + 1;
+    }
+  });
 
   $('#groupCount').textContent = String(report.total);
   $('#groupList').innerHTML = [
@@ -1436,6 +2450,11 @@ function renderHealth() {
         <span class="gtile-main"><span class="gtile-name">${esc(ISSUE_LABELS[k])}</span><span class="gtile-sub">${esc(k)}</span></span>
         <span class="gtile-ratio">${report.counts[k] || 0}</span>
       </button>`),
+    ...(ignoredCount || isIgnoredView ? [`
+      <button type="button" class="gtile ${isIgnoredView ? 'active' : ''}" data-health="${HEALTH_IGNORED}">
+        <span class="gtile-main"><span class="gtile-name">已忽略</span><span class="gtile-sub">ignored</span></span>
+        <span class="gtile-ratio">${ignoredCount}</span>
+      </button>`] : []),
   ].join('') || `<div class="empty">没有问题</div>`;
 
   // Hide origin filter relevance while in health view
@@ -1444,43 +2463,68 @@ function renderHealth() {
     b.style.opacity = '0.45';
   });
 
-  const listHtml = issues.map(it => `
+  const listHtml = issues.map((it, idx) => `
     <div class="issue-row">
       <div>
         <div class="row-title">
           <span class="issue-kind ${esc(it.kind)}">${esc(ISSUE_LABELS[it.kind] || it.kind)}</span>
           <span class="row-name">${esc(it.name || it.scope)}</span>
+          ${issueBadgeHtml(it)}
         </div>
-        <p class="issue-title">${esc(it.message)}${it.name && it.name !== it.message ? '' : ''}</p>
+        <p class="issue-title">${esc(it.message)}</p>
         ${it.scope ? `<div class="issue-meta">${esc(it.scope)}${it.path ? ' · ' + esc(it.path) : ''}</div>` : (it.path ? `<div class="issue-meta">${esc(it.path)}</div>` : '')}
+        ${issueCompareHtml(it)}
         ${it.hint ? `<div class="issue-hint">${esc(it.hint)}</div>` : ''}
       </div>
+      <div class="issue-actions">${issueActionsHtml(it, idx, sameNameCounts)}</div>
     </div>`).join('');
 
-  const hasStaging = (report.counts || {}).staging > 0;
+  const adoptableStaging = allIssues.filter(it => it.kind === 'staging' && !it.isSymlink && it.hasSkillMd).length;
+  const safeRelinkCnt = allIssues.filter(it =>
+    (it.kind === 'native' && it.inCatalog && it.sameAsCatalog === true) ||
+    (it.kind === 'external' && it.inCatalog)
+  ).length;
+  const brokenCnt = (report.counts || {}).broken || 0;
+  const missingCnt = (report.counts || {}).missing || 0;
+  const dis = busy ? 'disabled' : '';
+  const heroBtns = [`<button type="button" class="btn" id="refreshDoctorBtn" ${dis}>重新检查</button>`];
+  if (isIgnoredView) {
+    if (ignoredCount) heroBtns.push(`<button type="button" class="btn btn-brand" id="unignoreAllBtn" ${dis}>全部恢复</button>`);
+  } else {
+    if (adoptableStaging > 0) heroBtns.push(`<button type="button" class="btn btn-brand" id="syncBtn" ${dis}>同步收编 (${adoptableStaging})</button>`);
+    if (safeRelinkCnt > 0 && ['all', 'native', 'external'].includes(healthFilter)) {
+      heroBtns.push(`<button type="button" class="btn btn-brand" id="relinkSafeBtn" ${dis}>一致项改链 (${safeRelinkCnt})</button>`);
+    }
+    if (brokenCnt > 0 && ['all', 'broken'].includes(healthFilter)) {
+      heroBtns.push(`<button type="button" class="btn btn-danger" id="cleanBrokenBtn" ${dis}>清理死链 (${brokenCnt})</button>`);
+    }
+    if (missingCnt > 0 && ['all', 'missing'].includes(healthFilter)) {
+      heroBtns.push(`<button type="button" class="btn" id="cleanMissingBtn" ${dis}>移除无效项 (${missingCnt})</button>`);
+    }
+  }
+  const filterTitle = isIgnoredView ? '已忽略' : (ISSUE_LABELS[healthFilter] || '全部');
+
   $('#detail').innerHTML = `
     <header class="hero">
       <div class="hero-info">
         <h1>健康检查</h1>
         <div class="hero-meta">
-          ${report.ok ? '没有发现问题' : `${report.total} 个问题需要关注`}
-          ${healthFilter !== 'all' ? ` · 筛选：${esc(ISSUE_LABELS[healthFilter] || healthFilter)}` : ''}
+          ${isIgnoredView
+            ? `已忽略 ${ignoredCount} 项（不计入健康检查告警）`
+            : `${report.ok ? '没有发现问题' : `${report.total} 个问题需要关注`}${ignoredCount ? ` · 已忽略 ${ignoredCount}` : ''}${healthFilter !== 'all' ? ` · 筛选：${esc(filterTitle)}` : ''}`}
         </div>
       </div>
-      <div class="hero-actions">
-        <button type="button" class="btn" id="refreshDoctorBtn" ${busy ? 'disabled' : ''}>重新检查</button>
-        ${hasStaging ? `<button type="button" class="btn btn-brand" id="syncBtn" ${busy ? 'disabled' : ''}>同步收编</button>` : ''}
-      </div>
+      <div class="hero-actions">${heroBtns.join('')}</div>
     </header>
     <div class="filter-bar">
       <div class="seg">
-        <button type="button" class="active">${esc(ISSUE_LABELS[healthFilter] || '全部')}</button>
+        <button type="button" class="active">${esc(filterTitle)}</button>
       </div>
-      <span class="filter-summary">${issues.length} / ${report.total}</span>
+      <span class="filter-summary">${issues.length} / ${isIgnoredView ? ignoredCount : report.total}</span>
     </div>
     ${issues.length
       ? `<div class="list">${listHtml}</div>`
-      : `<div class="empty">${report.ok ? '✓ 没有问题' : '当前筛选下没有问题'}</div>`}
+      : `<div class="empty">${isIgnoredView ? '没有已忽略项' : (report.ok ? '✓ 没有问题' : '当前筛选下没有问题')}</div>`}
   `;
 }
 
@@ -1579,6 +2623,7 @@ function render() {
       : totalRemoved ? `清理已下架 (${totalRemoved})`
       : `全部更新 (${totalOutdated})`;
     heroActions = `
+      <button type="button" class="btn btn-brand ${busy ? 'busy' : ''}" id="installSkillBtn" ${busy ? 'disabled' : ''}>+ 安装 Skill</button>
       <button type="button" class="btn ${busy ? 'busy' : ''}" id="checkUpdatesBtn" ${busy ? 'disabled' : ''}>检查更新</button>
       ${groupAction.length ? `<button type="button" class="btn btn-brand ${busy ? 'busy' : ''}" id="updateGroupBtn" ${busy ? 'disabled' : ''}>${groupLabel}</button>` : ''}
       ${allAction ? `<button type="button" class="btn btn-brand ${busy ? 'busy' : ''}" id="updateAllBtn" ${busy ? 'disabled' : ''}>${allLabel}</button>` : ''}
@@ -1624,21 +2669,45 @@ function render() {
 
   const listHtml = filteredSkills.length ? filteredSkills.map(s => {
     const on = enabledSet.has(s.name);
+    const curPl = isGlobal ? null : getAgentPlugin(activeAgentObj, s.name);
     const users = usedMap[s.name] || [];
     const up = upMap[s.name];
     const rm = rmMap[s.name];
     const mxOnCnt = isGlobal ? mxAgents.filter(a => (a.enabled || []).includes(s.name)).length : 0;
-    const statusText = isGlobal
-      ? (mxOnCnt ? `${mxOnCnt}/${mxTotal} 个 AI` : '未使用')
-      : (on ? '已开启' : '未开启');
-    const statusOn = isGlobal ? mxOnCnt > 0 : on;
+    const mxPlAgents = isGlobal ? mxAgents.filter(a => getAgentPlugin(a, s.name)) : [];
+    const mxPlOnlyCnt = isGlobal ? mxPlAgents.filter(a => !(a.enabled || []).includes(s.name)).length : 0;
+    const mxPlConflict = isGlobal && mxPlAgents.some(a => (a.enabled || []).includes(s.name));
+    let statusText;
+    let statusCls = '';
+    if (isGlobal) {
+      if (mxOnCnt) {
+        statusText = `${mxOnCnt}/${mxTotal} 个 AI${mxPlOnlyCnt ? ` · ${mxPlOnlyCnt} 插件` : ''}`;
+        statusCls = mxPlConflict ? 'conflict' : 'on';
+      } else if (mxPlOnlyCnt) {
+        statusText = `${mxPlOnlyCnt} 个插件提供`;
+        statusCls = 'plugin';
+      } else {
+        statusText = '未使用';
+      }
+    } else if (on && curPl) {
+      statusText = '软链+插件（冲突）';
+      statusCls = 'conflict';
+    } else if (on) {
+      statusText = '已开启';
+      statusCls = 'on';
+    } else if (curPl) {
+      statusText = '插件提供';
+      statusCls = 'plugin';
+    } else {
+      statusText = '未开启';
+    }
     const syncBtn = rm
       ? `<button type="button" class="btn btn-danger btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>清理下架</button>`
       : (up ? `<button type="button" class="btn btn-brand btn-sm" data-update="${esc(s.name)}" ${busy ? 'disabled' : ''}>更新</button>` : '');
     const actionBtn = isGlobal
       ? `${syncBtn}
          <button type="button" class="btn btn-danger btn-sm" data-del="${esc(s.name)}" ${busy ? 'disabled' : ''}>删除</button>`
-      : `<button type="button" class="btn ${on ? 'btn-on' : ''} btn-sm" data-toggle="${esc(s.name)}">${on ? '关闭' : '开启'}</button>`;
+      : `<button type="button" class="btn ${on ? 'btn-on' : ''} btn-sm" data-toggle="${esc(s.name)}">${on ? '关闭' : (curPl ? '开启软链' : '开启')}</button>`;
     const foot = isGlobal
       ? ''
       : (selIsSearch ? `${originLabel(s.origin)} · ${esc(s.path)}` : esc(s.path));
@@ -1651,6 +2720,18 @@ function render() {
       ? `<div class="row-foot"><span class="repo-line">仓库 ${repoLinkHtml(s.repoUrl)}</span></div>`
       : '';
     const matrixHtml = isGlobal ? renderAgentMatrix(s.name, mxAgents) : '';
+    let pluginFoot = '';
+    if (isGlobal && mxPlAgents.length) {
+      const items = mxPlAgents.map(a => {
+        const pl = getAgentPlugin(a, s.name);
+        const both = (a.enabled || []).includes(s.name);
+        return `${shortAgentLabel(a.label)} ${formatPluginTag(pl)}${pl.mtime ? ` · ${pl.mtime}` : ''}${both ? '（⚠ 与软链并存）' : ''}`;
+      }).join(' · ');
+      pluginFoot = `<div class="row-foot plugin-note ${mxPlConflict ? 'conflict' : ''}">插件提供（只读）：${esc(items)}</div>`;
+    } else if (!isGlobal && curPl) {
+      const info = `${formatPluginTag(curPl)}${curPl.mtime ? ` · ${curPl.mtime}` : ''} · ${curPl.path}`;
+      pluginFoot = `<div class="row-foot plugin-note ${on ? 'conflict' : ''}">${on ? '⚠ 软链与插件并存：' : '插件已提供（只读）：'}${esc(info)}</div>`;
+    }
 
     return `
       <div class="row ${!isGlobal && on ? 'on' : ''}">
@@ -1659,10 +2740,11 @@ function render() {
             <span class="row-name">${esc(s.name)}</span>
             ${rm ? `<span class="badge-rm">已下架</span>` : ''}
             ${!rm && up ? `<span class="badge-up">有更新</span>` : ''}
-            <span class="row-status ${statusOn ? 'on' : ''}">${statusText}</span>
+            <span class="row-status ${statusCls}">${statusText}</span>
           </div>
           <p class="row-desc" title="${esc(s.desc)}">${esc(s.desc || '暂无描述')}</p>
           ${matrixHtml}
+          ${pluginFoot}
           ${statusFoot ? `<div class="row-foot">${statusFoot}</div>` : ''}
           ${foot ? `<div class="row-foot">${foot}</div>` : ''}
           ${repoFoot}
@@ -1812,6 +2894,39 @@ $('#detail').onclick = e => {
     return;
   }
   if (e.target.id === 'syncBtn') { runSync(); return; }
+  if (e.target.id === 'relinkSafeBtn') {
+    const cnt = ((doctorData && doctorData.issues) || []).filter(it =>
+      (it.kind === 'native' && it.inCatalog && it.sameAsCatalog === true) ||
+      (it.kind === 'external' && it.inCatalog)
+    ).length;
+    if (!cnt) return;
+    if (!confirm(`确认将 ${cnt} 处「与仓库一致的原生目录 / 仓库已有的外部软链」统一改为仓库软链？\n原真实目录会备份到 ~/skill-sources/_hub/trash/。`)) return;
+    runDoctorFix({ action: 'use_catalog', allSafe: true }, '正在统一改为仓库软链…');
+    return;
+  }
+  if (e.target.id === 'cleanBrokenBtn') {
+    const cnt = ((doctorData && doctorData.counts) || {}).broken || 0;
+    if (!cnt || !confirm(`确认清理全部 ${cnt} 条失效软链？`)) return;
+    runDoctorFix({ action: 'remove_broken', all: true }, '正在清理失效软链…');
+    return;
+  }
+  if (e.target.id === 'cleanMissingBtn') {
+    const cnt = ((doctorData && doctorData.counts) || {}).missing || 0;
+    if (!cnt || !confirm(`确认移除全部 ${cnt} 个已启用但仓库缺失的条目？`)) return;
+    runDoctorFix({ action: 'remove_missing', all: true }, '正在清理无效启用项…');
+    return;
+  }
+  if (e.target.id === 'unignoreAllBtn') {
+    if (!confirm('确认恢复所有已忽略的健康检查项？')) return;
+    runDoctorFix({ action: 'unignore', all: true }, '正在恢复已忽略项…');
+    return;
+  }
+  const docBtn = e.target.closest('[data-doc-act]');
+  if (docBtn) {
+    const idx = Number(docBtn.dataset.docIdx);
+    handleDoctorAction(docBtn.dataset.docAct, healthRenderedIssues[idx]);
+    return;
+  }
 
   const st = e.target.closest('[data-st]');
   if (st) { statusFilter = st.dataset.st; savedScroll.list = 0; render(); return; }
@@ -1841,6 +2956,7 @@ $('#detail').onclick = e => {
   const upd = e.target.closest('[data-update]');
   if (upd) { runUpdate([upd.dataset.update], upd.dataset.update); return; }
 
+  if (e.target.id === 'installSkillBtn') { openInstallModal(); return; }
   if (e.target.id === 'checkUpdatesBtn') { checkUpdates(); return; }
   if (e.target.id === 'updateAllBtn') { runUpdate(null, '全部'); return; }
   if (e.target.id === 'updateGroupBtn') {
@@ -1873,6 +2989,752 @@ $('#detail').onclick = e => {
     return;
   }
 };
+
+/* ---------------------------------------------------------------- install modal */
+let IM = null;
+
+function formatBytes(n) {
+  if (!n || n < 1024) return `${n || 0} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 102.4) / 10} KB`;
+  return `${Math.round(n / (1024 * 102.4)) / 10} MB`;
+}
+
+function defaultInstallAgents() {
+  return (D && D.agents ? D.agents : [])
+    .filter(a => isAgentVisible(a.id) && (a.enabled || []).length > 0 && a.dir)
+    .map(a => a.id);
+}
+
+function openInstallModal(tab = 'github') {
+  IM = {
+    step: 'input',
+    tab,
+    origin: tab === 'github' ? 'vendor' : 'mine',
+    originTouched: false,
+    url: '',
+    pack: '',
+    packTouched: false,
+    loading: false,
+    loadingText: '',
+    error: '',
+    preview: null,
+    items: {},
+    agents: new Set(defaultInstallAgents()),
+    result: null,
+  };
+  $('#installModal').classList.add('show');
+  renderInstallModal();
+  const inp = $('#installUrlInput');
+  if (inp) inp.focus();
+}
+
+function releaseInstallPreview() {
+  if (IM && IM.preview && IM.preview.token && IM.step === 'input') {
+    fetch('/api/install/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ token: IM.preview.token }),
+    }).catch(() => {});
+  }
+}
+
+function closeInstallModal(force = false) {
+  if (!IM) return;
+  if (IM.loading && !force) return;
+  releaseInstallPreview();
+  IM = null;
+  $('#installModal').classList.remove('show');
+  $('#installDialog').innerHTML = '';
+}
+
+function recomputeInstallItems(preserve = false) {
+  if (!IM || !IM.preview) return;
+  const next = {};
+  IM.preview.skills.forEach(sk => {
+    const prev = preserve && IM.items[sk.id];
+    if (prev) {
+      if (sk.conflict && sk.conflict.origin === 'mine' && IM.origin === 'vendor' && prev.action === 'overwrite') {
+        next[sk.id] = { checked: false, action: 'skip' };
+      } else {
+        next[sk.id] = prev;
+      }
+      return;
+    }
+    if (!sk.conflict) {
+      next[sk.id] = { checked: true, action: 'install' };
+    } else if (sk.conflict.origin === 'mine') {
+      next[sk.id] = { checked: false, action: 'skip' };
+    } else if (IM.origin === 'mine') {
+      next[sk.id] = { checked: true, action: 'install' };
+    } else {
+      next[sk.id] = { checked: true, action: 'overwrite' };
+    }
+  });
+  IM.items = next;
+}
+
+function installTargetPath(name) {
+  const base = IM.origin === 'mine' ? '~/skill-sources/mine' : '~/skill-sources/vendor';
+  const pack = (IM.pack || '').trim();
+  return pack ? `${base}/${pack}/${name}` : `${base}/${name}`;
+}
+
+function selectedInstallCount() {
+  if (!IM || !IM.preview) return 0;
+  return IM.preview.skills.filter(sk => {
+    const st = IM.items[sk.id];
+    return st && st.checked && st.action !== 'skip';
+  }).length;
+}
+
+function installAgentChipsHtml() {
+  const agents = (D && D.agents ? D.agents : []).filter(a => isAgentVisible(a.id) || IM.agents.has(a.id));
+  const list = agents.length ? agents : (D && D.agents ? D.agents : []);
+  return list.map(a => {
+    const on = IM.agents.has(a.id);
+    return `<button type="button" class="install-chip ${on ? 'on' : ''}" data-im-agent="${esc(a.id)}" ${IM.loading ? 'disabled' : ''}>
+      ${agentIcon(a.id)}<span>${esc(shortAgentLabel(a.label))}</span>
+    </button>`;
+  }).join('');
+}
+
+function installPreviewSkillsHtml() {
+  const p = IM.preview;
+  if (!p) return '';
+  const rejectedHtml = (p.rejected || []).map(r => `
+    <div class="install-err" style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+      <div><strong class="install-mono">${esc(r.file)}</strong>：${esc(r.reason)}</div>
+      <span class="install-badge rm">已阻止</span>
+    </div>`).join('');
+  const warningsHtml = (p.warnings || []).map(w => `<div class="install-warn-strip">${esc(w)}</div>`).join('');
+  if (!p.skills.length) {
+    return `${warningsHtml}${rejectedHtml}`;
+  }
+  const conflictCount = p.skills.filter(sk => sk.conflict).length;
+  const srcLabel = p.source === 'github'
+    ? `<strong>${esc(p.repo)}${p.ref ? ` (${esc(p.ref)})` : ''}</strong> · 发现 ${p.skills.length} 个 Skill`
+    : `<strong>本地上传</strong> · 可安装 ${p.skills.length} 个${(p.rejected || []).length ? ` · 已阻止 ${p.rejected.length} 个` : ''}`;
+  const selCnt = selectedInstallCount();
+
+  const rowsHtml = p.skills.map(sk => {
+    const st = IM.items[sk.id] || { checked: true, action: 'install' };
+    const cf = sk.conflict;
+    const isMineCf = cf && cf.origin === 'mine';
+    const isVendorCf = cf && cf.origin === 'vendor';
+    const rowCls = isMineCf ? 'danger' : (isVendorCf ? 'warn' : '');
+    let badge = '';
+    if (isMineCf) {
+      badge = `<span class="install-badge rm">已存在于 mine/（受保护）</span>`;
+    } else if (isVendorCf) {
+      badge = IM.origin === 'mine'
+        ? `<span class="install-badge warn">vendor/ 同名 · mine/ 将优先</span>`
+        : `<span class="install-badge warn">已存在于 vendor/</span>`;
+    } else {
+      badge = `<span class="install-badge ok">新增</span>`;
+    }
+    const descWarn = sk.hasDesc ? '' : `<span class="install-badge muted">缺 description</span>`;
+    const metaSub = p.source === 'github'
+      ? `${esc(sk.skillPath)} · ${sk.files} 个文件 · ${formatBytes(sk.bytes)}`
+      : `${esc(sk.sourceFile || '本地')} · ${sk.files} 个文件 · ${formatBytes(sk.bytes)}`;
+
+    let actHtml = '';
+    if (cf) {
+      const opts = (isMineCf && IM.origin === 'vendor')
+        ? [['rename', '改名安装'], ['skip', '跳过']]
+        : (isVendorCf && IM.origin === 'mine')
+          ? [['install', '写入 mine/（优先）'], ['rename', '改名安装'], ['skip', '跳过']]
+          : [['overwrite', '备份并覆盖'], ['rename', '改名安装'], ['skip', '跳过']];
+      actHtml = `<div class="install-act-group">
+        ${opts.map(([val, label]) => `<button type="button" class="install-act-btn ${st.action === val ? 'active' : ''}" data-im-act="${esc(val)}" data-im-id="${esc(sk.id)}" ${IM.loading ? 'disabled' : ''}>${label}</button>`).join('')}
+      </div>`;
+    }
+    const dstHint = (st.checked && st.action !== 'skip')
+      ? `<div class="install-skill-sub">→ ${esc(cf && st.action === 'overwrite' && cf.origin === IM.origin ? cf.path : installTargetPath(st.action === 'rename' ? `${sk.name}-2` : sk.name))}</div>`
+      : '';
+
+    return `<div class="install-skill-row ${rowCls}">
+      <div class="install-skill-top">
+        <label class="install-skill-check">
+          <input type="checkbox" data-im-check="${esc(sk.id)}" ${st.checked && st.action !== 'skip' ? 'checked' : ''} ${IM.loading ? 'disabled' : ''}>
+          <div class="install-skill-meta">
+            <div class="install-skill-title">
+              <span class="row-name">${esc(sk.name)}</span>
+              ${badge}
+              ${descWarn}
+            </div>
+            <div class="install-skill-desc">${esc(sk.desc || '暂无描述')}</div>
+            <div class="install-skill-sub">${metaSub}</div>
+            ${dstHint}
+          </div>
+        </label>
+        <span style="font-size:11.5px;color:${sk.tracked ? 'var(--on)' : 'var(--muted)'};font-weight:600;white-space:nowrap">${sk.tracked ? '可追踪更新' : 'SKILL.md ✓'}</span>
+      </div>
+      ${actHtml}
+    </div>`;
+  }).join('');
+
+  return `
+    ${warningsHtml}
+    ${rejectedHtml}
+    <div class="install-summary-strip">
+      <span>${srcLabel}${conflictCount ? ` · ${conflictCount} 个同名冲突` : ''}</span>
+      <span style="display:inline-flex;align-items:center;gap:10px">
+        <span style="font-weight:600">已选 ${selCnt} / ${p.skills.length}</span>
+        <button type="button" class="install-link-btn" id="imResetPreviewBtn" ${IM.loading ? 'disabled' : ''}>清空重新选</button>
+      </span>
+    </div>
+    <div class="install-skill-list">${rowsHtml}</div>
+  `;
+}
+
+function renderInstallModal() {
+  if (!IM) return;
+  const dlg = $('#installDialog');
+  const prevBody = dlg.querySelector('.install-body');
+  const viewKey = `${IM.step}:${IM.tab}`;
+  const prevScrollTop = (prevBody && prevBody.dataset.view === viewKey) ? prevBody.scrollTop : 0;
+
+  if (IM.step === 'result') {
+    const r = IM.result || { installed: [], skipped: [], errors: [] };
+    const statusMap = {
+      added: ['ok', '新增'],
+      overwritten: ['warn', '已覆盖'],
+      renamed: ['ok', '已改名'],
+    };
+    const cards = (r.installed || []).map(it => {
+      const [cls, label] = statusMap[it.status] || ['muted', it.status];
+      const agents = (it.agents || []).map(aid => {
+        const a = D.agents.find(x => x.id === aid);
+        return `<span class="install-badge" style="background:var(--brand-soft);color:var(--brand)">${esc(shortAgentLabel(a ? a.label : aid))}</span>`;
+      }).join('');
+      return `<div class="install-result-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+            <span class="row-name">${esc(it.name)}</span>
+            <span class="install-badge ${cls}">${label} · ${esc(it.origin)}/</span>
+          </div>
+          <span style="font-size:11.5px;font-weight:600;color:${it.tracked ? 'var(--on)' : 'var(--muted)'}">${it.tracked ? '可追踪更新' : '不自动追踪'}</span>
+        </div>
+        <div class="install-skill-sub">${esc(it.path)}</div>
+        ${it.backup ? `<div class="install-hint">旧版已备份至 <span class="mono">${esc(it.backup)}</span></div>` : ''}
+        ${agents ? `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:11.5px;color:var(--muted)"><span>已软链：</span>${agents}</div>` : ''}
+      </div>`;
+    }).join('');
+    const errHtml = (r.errors || []).map(e => `<div class="install-err"><strong class="install-mono">${esc(e.name)}</strong>：${esc(e.error)}</div>`).join('');
+    const skipHtml = (r.skipped || []).length
+      ? `<div class="install-hint">已跳过 ${(r.skipped || []).length} 个：${r.skipped.map(esc).join('、')}</div>`
+      : '';
+    const first = (r.installed || [])[0];
+    dlg.innerHTML = `
+      <div class="install-head">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="install-done-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div>
+            <h2 id="installTitle">安装完成 · 已写入 ${(r.installed || []).length} 个 Skill</h2>
+            <p>已自动执行 <span class="install-mono">skillctl sync</span> 并刷新列表。</p>
+          </div>
+        </div>
+        <button type="button" class="install-close" id="imCloseBtn" aria-label="关闭弹窗">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="install-body" data-view="${esc(viewKey)}">
+        ${cards || '<div class="install-hint">未写入任何新的 skill。</div>'}
+        ${errHtml}
+        ${skipHtml}
+        <div class="install-hint" style="padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)">
+          更新策略：GitHub → <span class="mono">vendor/</span> 会写入 <span class="mono">~/.agents/.skill-lock.json</span>（支持「检查更新」）；本地上传或 <span class="mono">mine/</span> 不联网自动覆盖。
+        </div>
+      </div>
+      <div class="install-foot">
+        <button type="button" class="btn" id="imAgainBtn">继续安装</button>
+        <div class="install-foot-actions">
+          <button type="button" class="btn" id="imDoneBtn">完成并关闭</button>
+          ${first ? `<button type="button" class="btn btn-brand" id="imJumpBtn">查看所在分组</button>` : ''}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const isGh = IM.tab === 'github';
+  const isVendor = IM.origin === 'vendor';
+  const selCnt = selectedInstallCount();
+  const canCommit = !!(IM.preview && selCnt > 0 && !IM.loading);
+  const ghIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+  const upIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`;
+
+  const sourceBlock = isGh ? `
+    <div class="install-field">
+      <label class="install-label" for="installUrlInput">仓库或 Skill 子目录链接</label>
+      <div class="install-url-row">
+        <input id="installUrlInput" class="install-input mono" type="text" value="${esc(IM.url)}" placeholder="https://github.com/owner/repo 或 tree/main/skills/xxx" ${IM.loading ? 'disabled' : ''}>
+        <button type="button" class="btn" id="imParseBtn" style="height:36px;white-space:nowrap" ${IM.loading ? 'disabled' : ''}>解析链接</button>
+      </div>
+      <div class="install-hint">支持 <span class="mono">owner/repo</span>、子目录链接与指定分支；多 Skill 仓库会先列出清单供勾选。</div>
+    </div>` : `
+    <div class="install-drop" id="installDropZone">
+      <div class="install-drop-icon" aria-hidden="true">${upIcon}</div>
+      <div class="install-drop-title">拖拽 ZIP 压缩包或 Skill 文件夹到这里</div>
+      <div class="install-hint">目录内须包含 <span class="mono">SKILL.md</span> · 自动跳过 <span class="mono">.git / __MACOSX / node_modules</span> · 单个包 ≤ 50 MB</div>
+      <div class="install-drop-actions">
+        <button type="button" class="btn" id="imPickZipBtn" ${IM.loading ? 'disabled' : ''}>选择 ZIP 文件</button>
+        <button type="button" class="btn" id="imPickDirBtn" ${IM.loading ? 'disabled' : ''}>选择文件夹</button>
+      </div>
+    </div>`;
+
+  dlg.innerHTML = `
+    <div class="install-head">
+      <div>
+        <h2 id="installTitle">安装 Skill</h2>
+        <p>安装到源目录，并可选同步软链到已选中的 AI 工具。</p>
+      </div>
+      <button type="button" class="install-close" id="imCloseBtn" aria-label="关闭弹窗" ${IM.loading ? 'disabled' : ''}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="install-body" data-view="${esc(viewKey)}">
+      <div class="install-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="${isGh}" class="${isGh ? 'active' : ''}" data-im-tab="github" ${IM.loading ? 'disabled' : ''}>${ghIcon}<span>GitHub 网址</span></button>
+        <button type="button" role="tab" aria-selected="${!isGh}" class="${!isGh ? 'active' : ''}" data-im-tab="upload" ${IM.loading ? 'disabled' : ''}>${upIcon}<span>上传本地包</span></button>
+      </div>
+      ${sourceBlock}
+      ${IM.loading ? `<div class="install-loading"><span class="mini-spin" aria-hidden="true"></span><span>${esc(IM.loadingText || '处理中…')}</span></div>` : ''}
+      ${IM.error ? `<div class="install-err">${esc(IM.error)}</div>` : ''}
+      ${installPreviewSkillsHtml()}
+      <div class="install-field">
+        <div class="install-label">安装到源目录</div>
+        <div class="install-origin-grid">
+          <button type="button" class="install-origin-card ${isVendor ? 'active' : ''}" data-im-origin="vendor" ${IM.loading ? 'disabled' : ''}>
+            <div class="install-origin-top"><span>vendor/（开源第三方）</span><span class="install-radio" aria-hidden="true"></span></div>
+            <div class="install-origin-sub">纳入更新检测，适合 GitHub 安装；同名默认备份覆盖</div>
+          </button>
+          <button type="button" class="install-origin-card ${!isVendor ? 'active' : ''}" data-im-origin="mine" ${IM.loading ? 'disabled' : ''}>
+            <div class="install-origin-top"><span>mine/（自建 / 定制）</span><span class="install-radio" aria-hidden="true"></span></div>
+            <div class="install-origin-sub">优先于 vendor/，跳过自动更新覆盖；同名默认保护跳过</div>
+          </button>
+        </div>
+      </div>
+      <div class="install-opts-grid">
+        <div class="install-field">
+          <label class="install-label" for="installPackInput">归属组包（可选）</label>
+          <input id="installPackInput" class="install-input" type="text" value="${esc(IM.pack)}" placeholder="留空则独立放置" ${IM.loading ? 'disabled' : ''}>
+        </div>
+        <div class="install-field">
+          <div class="install-label">安装后同时启用到（可稍后切换）</div>
+          <div class="install-chip-row">${installAgentChipsHtml()}</div>
+        </div>
+      </div>
+    </div>
+    <div class="install-foot">
+      <div class="install-hint">安装完成后自动执行 <span class="mono">skillctl sync</span></div>
+      <div class="install-foot-actions">
+        <button type="button" class="btn" id="imCancelBtn" ${IM.loading ? 'disabled' : ''}>取消</button>
+        <button type="button" class="btn btn-brand" id="imCommitBtn" ${canCommit ? '' : 'disabled'}>${selCnt ? `安装所选 ${selCnt} 个到 ${IM.origin}/` : `安装到 ${IM.origin}/`}</button>
+      </div>
+    </div>
+  `;
+  if (prevScrollTop) {
+    const nextBody = dlg.querySelector('.install-body');
+    if (nextBody) nextBody.scrollTop = prevScrollTop;
+  }
+}
+
+async function parseGithubInput() {
+  if (!IM || IM.loading) return;
+  const url = (IM.url || '').trim();
+  if (!url) {
+    IM.error = '请输入 GitHub 仓库或目录网址';
+    renderInstallModal();
+    return;
+  }
+  releaseInstallPreview();
+  IM.preview = null;
+  IM.items = {};
+  IM.error = '';
+  IM.loading = true;
+  IM.loadingText = '正在拉取并解析 GitHub 仓库…';
+  renderInstallModal();
+  try {
+    const res = await fetch('/api/install/preview-github', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      IM.error = data.error || `解析失败 (${res.status})`;
+      return;
+    }
+    IM.preview = data;
+    if (!IM.originTouched && data.defaultOrigin) IM.origin = data.defaultOrigin;
+    if (!IM.packTouched) IM.pack = data.suggestedPack || '';
+    recomputeInstallItems(false);
+  } catch (e) {
+    IM.error = '解析失败：' + e.message;
+  } finally {
+    IM.loading = false;
+    IM.loadingText = '';
+    renderInstallModal();
+  }
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function isIgnoredUploadPath(relPath) {
+  const parts = String(relPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  if (!parts.length) return true;
+  const skipDirs = new Set(['.git', 'node_modules', '__MACOSX']);
+  if (parts.slice(0, -1).some(p => skipDirs.has(p))) return true;
+  const last = parts[parts.length - 1];
+  return last === '.DS_Store' || skipDirs.has(last);
+}
+
+async function uploadZipFiles(files) {
+  if (!IM || !files.length || IM.loading) return;
+  IM.error = '';
+  IM.loading = true;
+  IM.loadingText = `正在校验 ${files.length} 个 ZIP 包…`;
+  renderInstallModal();
+  try {
+    let tok = (IM.preview && IM.preview.source === 'upload') ? IM.preview.token : '';
+    let latest = IM.preview;
+    for (const f of files) {
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        'X-Filename': encodeURIComponent(f.name || 'upload.zip'),
+      };
+      if (tok) headers['X-Preview-Token'] = tok;
+      const res = await fetch('/api/install/preview-upload', {
+        method: 'POST',
+        headers,
+        body: f,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        IM.error = data.error || `上传失败 (${res.status})`;
+        continue;
+      }
+      tok = data.token;
+      latest = data;
+    }
+    if (latest) {
+      IM.preview = latest;
+      if (!IM.originTouched && latest.defaultOrigin) IM.origin = latest.defaultOrigin;
+      recomputeInstallItems(true);
+    }
+  } catch (e) {
+    IM.error = '上传失败：' + e.message;
+  } finally {
+    IM.loading = false;
+    IM.loadingText = '';
+    renderInstallModal();
+  }
+}
+
+async function uploadFolderItems(fileEntries) {
+  if (!IM || !fileEntries.length || IM.loading) return;
+  const filtered = fileEntries.filter(x => !isIgnoredUploadPath(x.path));
+  if (!filtered.length) {
+    IM.error = '所选文件夹里没有可用文件';
+    renderInstallModal();
+    return;
+  }
+  IM.error = '';
+  IM.loading = true;
+  IM.loadingText = `正在读取并校验 ${filtered.length} 个文件…`;
+  renderInstallModal();
+  try {
+    const payloadFiles = [];
+    for (const entry of filtered) {
+      const buf = await entry.file.arrayBuffer();
+      payloadFiles.push({ path: entry.path, b64: arrayBufferToBase64(buf) });
+    }
+    const tok = (IM.preview && IM.preview.source === 'upload') ? IM.preview.token : null;
+    const res = await fetch('/api/install/preview-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: tok, files: payloadFiles }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      IM.error = data.error || `上传失败 (${res.status})`;
+      return;
+    }
+    IM.preview = data;
+    if (!IM.originTouched && data.defaultOrigin) IM.origin = data.defaultOrigin;
+    recomputeInstallItems(true);
+  } catch (e) {
+    IM.error = '上传失败：' + e.message;
+  } finally {
+    IM.loading = false;
+    IM.loadingText = '';
+    renderInstallModal();
+  }
+}
+
+function readDropEntry(entry, prefix = '') {
+  return new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file(
+        file => resolve([{ path: prefix + file.name, file }]),
+        () => resolve([]),
+      );
+      return;
+    }
+    if (entry.isDirectory) {
+      if (['.git', 'node_modules', '__MACOSX'].includes(entry.name)) {
+        resolve([]);
+        return;
+      }
+      const reader = entry.createReader();
+      const all = [];
+      const pump = () => {
+        reader.readEntries(async entries => {
+          if (!entries.length) { resolve(all); return; }
+          for (const ch of entries) {
+            all.push(...await readDropEntry(ch, `${prefix}${entry.name}/`));
+          }
+          pump();
+        }, () => resolve(all));
+      };
+      pump();
+      return;
+    }
+    resolve([]);
+  });
+}
+
+async function commitInstallModal() {
+  if (!IM || !IM.preview || IM.loading) return;
+  const items = IM.preview.skills.map(sk => {
+    const st = IM.items[sk.id] || { checked: false, action: 'skip' };
+    return { id: sk.id, action: st.checked ? st.action : 'skip' };
+  });
+  IM.error = '';
+  IM.loading = true;
+  IM.loadingText = '正在写入源目录并执行 sync…';
+  renderInstallModal();
+  try {
+    const res = await fetch('/api/install/commit', {
+      method: 'POST',
+      body: JSON.stringify({
+        token: IM.preview.token,
+        origin: IM.origin,
+        pack: (IM.pack || '').trim(),
+        enableAgents: [...IM.agents],
+        items,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      IM.error = data.error || `安装失败 (${res.status})`;
+      return;
+    }
+    D = data.data;
+    doctorData = data.doctor || doctorData;
+    IM.result = data;
+    IM.step = 'result';
+    render();
+    toast(`已安装 ${(data.installed || []).length} 个 skill`);
+  } catch (e) {
+    IM.error = '安装失败：' + e.message;
+  } finally {
+    IM.loading = false;
+    IM.loadingText = '';
+    renderInstallModal();
+  }
+}
+
+$('#installModal').onclick = e => {
+  if (e.target.id === 'installModal') { closeInstallModal(); return; }
+  if (!IM) return;
+  if (e.target.closest('#imCloseBtn') || e.target.closest('#imCancelBtn') || e.target.closest('#imDoneBtn')) {
+    closeInstallModal();
+    return;
+  }
+  if (e.target.closest('#imAgainBtn')) {
+    openInstallModal(IM.tab);
+    return;
+  }
+  if (e.target.closest('#imJumpBtn')) {
+    const first = IM.result && IM.result.installed && IM.result.installed[0];
+    closeInstallModal(true);
+    if (first) {
+      curAgent = GLOBAL;
+      localStorage.setItem('agent', curAgent);
+      originFilter = 'all';
+      document.querySelectorAll('#originSeg button').forEach(x => x.classList.toggle('active', x.dataset.o === 'all'));
+      $('#q').value = '';
+      if (first.pack) {
+        curGroup = first.origin === 'mine' ? `我的自建 · ${first.pack}` : first.pack;
+      } else {
+        curGroup = first.origin === 'mine' ? '我的自建' : '开源 · 独立';
+      }
+      localStorage.setItem('group', curGroup);
+      render();
+    }
+    return;
+  }
+  const tabBtn = e.target.closest('[data-im-tab]');
+  if (tabBtn && !IM.loading) {
+    const nextTab = tabBtn.dataset.imTab;
+    if (nextTab !== IM.tab) {
+      releaseInstallPreview();
+      IM.tab = nextTab;
+      IM.preview = null;
+      IM.items = {};
+      IM.error = '';
+      if (!IM.originTouched) IM.origin = nextTab === 'github' ? 'vendor' : 'mine';
+      if (!IM.packTouched) IM.pack = '';
+      renderInstallModal();
+    }
+    return;
+  }
+  const originBtn = e.target.closest('[data-im-origin]');
+  if (originBtn && !IM.loading) {
+    IM.origin = originBtn.dataset.imOrigin;
+    IM.originTouched = true;
+    recomputeInstallItems(false);
+    renderInstallModal();
+    return;
+  }
+  const chipBtn = e.target.closest('[data-im-agent]');
+  if (chipBtn && !IM.loading) {
+    const aid = chipBtn.dataset.imAgent;
+    if (IM.agents.has(aid)) IM.agents.delete(aid);
+    else IM.agents.add(aid);
+    renderInstallModal();
+    return;
+  }
+  const actBtn = e.target.closest('[data-im-act]');
+  if (actBtn && !IM.loading) {
+    const id = actBtn.dataset.imId;
+    const act = actBtn.dataset.imAct;
+    IM.items[id] = { checked: act !== 'skip', action: act };
+    renderInstallModal();
+    return;
+  }
+  if (e.target.closest('#imParseBtn')) { parseGithubInput(); return; }
+  if (e.target.closest('#imPickZipBtn')) { $('#installZipInput').click(); return; }
+  if (e.target.closest('#imPickDirBtn')) { $('#installDirInput').click(); return; }
+  if (e.target.closest('#imResetPreviewBtn')) {
+    releaseInstallPreview();
+    IM.preview = null;
+    IM.items = {};
+    IM.error = '';
+    if (!IM.packTouched) IM.pack = '';
+    renderInstallModal();
+    return;
+  }
+  if (e.target.closest('#imCommitBtn')) { commitInstallModal(); return; }
+};
+
+$('#installModal').addEventListener('input', e => {
+  if (!IM) return;
+  if (e.target.id === 'installUrlInput') IM.url = e.target.value;
+  if (e.target.id === 'installPackInput') {
+    IM.pack = e.target.value;
+    IM.packTouched = true;
+    // Refresh target path preview subtly when typing pack name without losing input focus
+    const commitBtn = $('#imCommitBtn');
+    if (commitBtn) {
+      const n = selectedInstallCount();
+      commitBtn.textContent = n ? `安装所选 ${n} 个到 ${IM.origin}/` : `安装到 ${IM.origin}/`;
+    }
+  }
+});
+
+$('#installModal').addEventListener('change', e => {
+  if (!IM) return;
+  if (e.target.dataset && e.target.dataset.imCheck !== undefined) {
+    const id = e.target.dataset.imCheck;
+    const sk = IM.preview && IM.preview.skills.find(x => x.id === id);
+    const cur = IM.items[id] || { checked: false, action: 'skip' };
+    if (e.target.checked) {
+      let act = cur.action;
+      if (act === 'skip') {
+        if (!sk || !sk.conflict) act = 'install';
+        else if (sk.conflict.origin === 'mine' && IM.origin === 'vendor') act = 'rename';
+        else if (sk.conflict.origin === 'vendor' && IM.origin === 'mine') act = 'install';
+        else act = 'overwrite';
+      }
+      IM.items[id] = { checked: true, action: act };
+    } else {
+      IM.items[id] = { checked: false, action: 'skip' };
+    }
+    renderInstallModal();
+  }
+});
+
+$('#installModal').addEventListener('keydown', e => {
+  if (e.target.id === 'installUrlInput' && e.key === 'Enter') {
+    e.preventDefault();
+    parseGithubInput();
+  }
+});
+
+$('#installModal').addEventListener('dragover', e => {
+  const dz = e.target.closest('#installDropZone');
+  if (!dz) return;
+  e.preventDefault();
+  dz.classList.add('drag');
+});
+$('#installModal').addEventListener('dragleave', e => {
+  const dz = e.target.closest('#installDropZone');
+  if (!dz || dz.contains(e.relatedTarget)) return;
+  dz.classList.remove('drag');
+});
+$('#installModal').addEventListener('drop', async e => {
+  const dz = e.target.closest('#installDropZone');
+  if (!dz) return;
+  e.preventDefault();
+  dz.classList.remove('drag');
+  if (!IM || IM.loading) return;
+  const items = [...(e.dataTransfer.items || [])];
+  const entries = items.map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) {
+    const zips = [];
+    const folderFiles = [];
+    for (const ent of entries) {
+      if (ent.isFile && ent.name.toLowerCase().endsWith('.zip')) {
+        const got = await readDropEntry(ent, '');
+        got.forEach(x => zips.push(x.file));
+      } else {
+        folderFiles.push(...await readDropEntry(ent, ''));
+      }
+    }
+    if (zips.length) await uploadZipFiles(zips);
+    if (folderFiles.length) await uploadFolderItems(folderFiles);
+    return;
+  }
+  const files = [...(e.dataTransfer.files || [])];
+  const zips = files.filter(f => f.name.toLowerCase().endsWith('.zip'));
+  if (zips.length) await uploadZipFiles(zips);
+});
+
+$('#installZipInput').onchange = async e => {
+  const files = [...(e.target.files || [])];
+  e.target.value = '';
+  await uploadZipFiles(files);
+};
+$('#installDirInput').onchange = async e => {
+  const files = [...(e.target.files || [])].map(f => ({ path: f.webkitRelativePath || f.name, file: f }));
+  e.target.value = '';
+  await uploadFolderItems(files);
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && IM && !IM.loading) closeInstallModal();
+});
 
 load();
 </script>
