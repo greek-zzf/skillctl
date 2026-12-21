@@ -20,9 +20,10 @@ Agents:  skill dirs are resolved locally (candidate paths + ~/.*/skills discover
   skillctl rm <name>  move a skill source to trash and clean up all agent symlinks
   skillctl pack <agent>  zip enabled skills for upload (chatgpt / claude-desktop)
 """
-import atexit, base64, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, zipfile
+import atexit, base64, fcntl, functools, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import defaultdict
+from contextlib import contextmanager
 
 H = os.path.expanduser('~')
 TOOL = os.path.dirname(os.path.realpath(__file__))  # this repo / install dir
@@ -278,6 +279,54 @@ def catalog():
 
 
 # ---------------------------------------------------------------- state
+class BusyError(Exception):
+    pass
+
+
+LOCK_WAIT_SEC = 30
+_STATE_LOCK = threading.RLock()   # between threads of the panel
+_state_lock_file = None           # flock on _hub/.lock: between the panel and the CLI
+
+
+@contextmanager
+def state_lock(wait=LOCK_WAIT_SEC):
+    """Serialize read-modify-write of the store and state.json. Reentrant within a thread."""
+    global _state_lock_file
+    busy = BusyError('另一个 skillctl 操作正在进行，请稍后重试')
+    deadline = time.monotonic() + wait
+    if not _STATE_LOCK.acquire(timeout=wait):
+        raise busy
+    outermost = _state_lock_file is None
+    try:
+        if outermost:
+            os.makedirs(HUB, exist_ok=True)
+            f = open(f'{HUB}/.lock', 'a')
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        f.close()
+                        raise busy from None
+                    time.sleep(0.05)
+            _state_lock_file = f
+        yield
+    finally:
+        if outermost and _state_lock_file is not None:
+            _state_lock_file.close()   # closing releases the flock
+            _state_lock_file = None
+        _STATE_LOCK.release()
+
+
+def locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with state_lock():
+            return fn(*args, **kwargs)
+    return wrapper
+
+
 def load_state():
     agents = get_agents()
     if os.path.exists(STATE):
@@ -393,6 +442,7 @@ def sync_agent(s, agent, cat, log):
             log.append(f'{agent}: 开启 {n}')
 
 
+@locked
 def sync(s=None):
     s = s or load_state()
     log = []
@@ -410,6 +460,7 @@ def sync(s=None):
     return log
 
 
+@locked
 def fork_skill(name):
     cat = catalog()
     if name not in cat:
@@ -446,6 +497,7 @@ def _purge_lock(names):
     os.replace(tmp, LOCK)
 
 
+@locked
 def remove_skills(names):
     cat, log, packs_to_check = catalog(), [], set()
     removed = []
@@ -872,6 +924,7 @@ def doctor_report():
     }
 
 
+@locked
 def fix_doctor_issue(body):
     """Apply a safe, user-initiated remediation from the health check view."""
     action = (body.get('action') or '').strip()
@@ -1173,6 +1226,7 @@ def doctor():
     return lines
 
 
+@locked
 def pack(agent):
     cat, s = catalog(), load_state()
     out = f'{DIST}/{agent}'
@@ -1396,6 +1450,11 @@ def _check_git_pack(pack_dir):
         return 'error', str(e)
 
 
+def _update_counts(items):
+    return {k: sum(1 for x in items if x['status'] == k)
+            for k in ('outdated', 'removed', 'current', 'skip', 'error')}
+
+
 def outdated(names=None):
     """Detect updates. Returns {checked_at, items:[{name,status,via,source,detail,pack}] }."""
     want = set(names) if names else None
@@ -1499,13 +1558,7 @@ def outdated(names=None):
     ranked = sorted(items.values(), key=lambda x: (order.get(x['status'], 9), x['source'], x['name']))
     return {
         'checked_at': time.strftime('%Y-%m-%d %H:%M:%S'),
-        'counts': {
-            'outdated': sum(1 for x in ranked if x['status'] == 'outdated'),
-            'removed': sum(1 for x in ranked if x['status'] == 'removed'),
-            'current': sum(1 for x in ranked if x['status'] == 'current'),
-            'skip': sum(1 for x in ranked if x['status'] == 'skip'),
-            'error': sum(1 for x in ranked if x['status'] == 'error'),
-        },
+        'counts': _update_counts(ranked),
         'items': ranked,
     }
 
@@ -1514,7 +1567,6 @@ def update_skills(names=None, check_first=True):
     """Update outdated skills, delete upstream-removed ones, then sync."""
     log = []
     report = outdated(names) if check_first else None
-    removed_done = []
     if check_first:
         targets = [x for x in report['items'] if x['status'] == 'outdated']
         to_remove = [x for x in report['items'] if x['status'] == 'removed']
@@ -1543,6 +1595,12 @@ def update_skills(names=None, check_first=True):
         targets = [{'name': n, 'via': 'lock'} for n in names]
         to_remove = []
 
+    return _perform_updates(log, report, targets, to_remove)
+
+
+@locked   # the slow remote check above stays outside; a half-pulled pack must not be synced
+def _perform_updates(log, report, targets, to_remove):
+    removed_done = []
     # Upstream-removed: delete local copies + agent links (+ lock entries)
     lock_removed = sorted({x['name'] for x in to_remove if x.get('via') == 'lock'})
     git_removed = [x for x in to_remove if x.get('via') == 'git']
@@ -2204,6 +2262,7 @@ def _unique_skill_name(base, taken):
     return f'{base}-{i}'
 
 
+@locked
 def commit_install(token, origin, pack_name, enable_agents, item_actions):
     _prune_previews()
     if origin not in ('mine', 'vendor'):
@@ -2490,18 +2549,70 @@ def api_data(update_info=None):
             'repoUrl': repo or None,
         })
     data = {'agents': agents, 'skills': skills}
-    if update_info is not None:
-        data['updates'] = update_info
-    elif s.get('updates'):
-        data['updates'] = s['updates']
+    updates = update_info if update_info is not None else s.get('updates')
+    if updates:
+        data['updates'] = _live_updates(updates, cat)
     return data
 
 
-def save_update_report(report):
+def _live_updates(report, cat):
+    """Drop entries that no longer describe the current copy (deleted, or forked into mine/)."""
+    items = [x for x in report.get('items') or []
+             if x['name'] in cat and x.get('origin', cat[x['name']]['origin']) == cat[x['name']]['origin']]
+    return {**report, 'items': items, 'counts': _update_counts(items)}
+
+
+@locked
+def save_update_report(report, names=None):
+    """Save a report. With `names` it only covers those skills, so merge it into the last one."""
     s = load_state()
+    prev = s.get('updates')
+    if names is not None and prev:
+        covered = set(names) | {x['name'] for x in report['items']}
+        items = report['items'] + [x for x in prev.get('items') or [] if x['name'] not in covered]
+        report = {**report, 'checked_at': prev.get('checked_at') or report['checked_at'],
+                  'items': items, 'counts': _update_counts(items)}
     s['updates'] = report
     save_state(s)
     return report
+
+
+def _with_pack_mates(names):
+    """Updating one skill of a git pack pulls the whole pack, so its siblings need a recheck too."""
+    cat = catalog()
+    packs = {cat[n]['pack'] for n in names if n in cat and cat[n]['origin'] == 'vendor' and cat[n]['pack']}
+    return sorted(set(names) | {n for n, v in cat.items() if v['origin'] == 'vendor' and v['pack'] in packs})
+
+
+@locked
+def apply_changes(changes):
+    """Apply [{agent, skill, on}] in one go: validate everything first, then sync once."""
+    if not isinstance(changes, list) or not changes:
+        raise ValueError('没有要应用的更改')
+    s, cat, agents = load_state(), catalog(), get_agents()
+    scans, blocked = {}, []
+    for c in changes:
+        a, n, on = (c.get('agent'), c.get('skill'), c.get('on')) if isinstance(c, dict) else (None, None, None)
+        if a not in agents or not isinstance(on, bool):
+            raise ValueError('无效的更改')
+        if n not in cat:
+            raise ValueError(f'找不到 skill: {n}')
+        if a not in scans:
+            scans[a] = scan(a)
+        if on and scans[a].get(n) in ('native', 'external'):
+            blocked.append(f'{agents[a][0]} / {n}')
+    if blocked:
+        raise ValueError('这些位置已有原生目录或外部软链，请先改为仓库软链：' + '、'.join(blocked))
+    for c in changes:
+        cur = set(s['agents'].get(c['agent'], []))
+        (cur.add if c['on'] else cur.discard)(c['skill'])
+        s['agents'][c['agent']] = sorted(cur)
+    return sync(s)
+
+
+# Only pages served by this process know the token, so other sites cannot send writes.
+TOKEN = secrets.token_urlsafe(32)
+LOOPBACK_HOSTS = {'127.0.0.1', 'localhost', '::1'}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2512,14 +2623,45 @@ class Handler(BaseHTTPRequestHandler):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header('Content-Type', ctype + '; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
         self.end_headers()
         self.wfile.write(data)
 
+    def rejected(self, write=False):
+        """Refuse DNS-rebinding hosts, cross-site requests, and writes without the page token."""
+        host = self.headers.get('Host') or ''
+        try:
+            local = urllib.parse.urlsplit('//' + host).hostname in LOOPBACK_HOSTS
+        except ValueError:
+            local = False
+        origin = self.headers.get('Origin')
+        cross = ((origin is not None and origin != f'http://{host}')
+                 or (self.path != '/' and self.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site')))
+        if not local or cross:
+            self.send(403, {'error': '拒绝来自其他网站的请求'})
+            return True
+        if write and not secrets.compare_digest(
+                (self.headers.get('X-Skillctl-Token') or '').encode(), TOKEN.encode()):
+            self.send(403, {'error': '页面已过期，请刷新后重试'})
+            return True
+        return False
+
     def do_GET(self):
+        if self.rejected():
+            return
         if self.path == '/':
-            self.send(200, open(PANEL, 'rb').read(), 'text/html')
+            page = open(PANEL, 'rb').read().replace(b'__SKILLCTL_TOKEN__', TOKEN.encode())
+            self.send(200, page, 'text/html')
         elif self.path == '/api/data':
-            sync()
+            try:
+                with state_lock(wait=1):
+                    sync()
+            except BusyError:
+                pass   # a long update is running: show the current state without syncing
+            except Exception as e:
+                self.send(500, {'error': str(e)})
+                return
             self.send(200, api_data())
         elif self.path == '/api/doctor':
             self.send(200, doctor_report())
@@ -2527,6 +2669,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': 'not found'})
 
     def do_POST(self):
+        if self.rejected(write=True):
+            return
         path = self.path.split('?', 1)[0]
         try:
             length = int(self.headers.get('Content-Length', 0) or 0)
@@ -2550,7 +2694,6 @@ class Handler(BaseHTTPRequestHandler):
             if length > MAX_UPLOAD_BYTES:
                 raise InstallError('请求体超过大小限制')
             body = json.loads(self.rfile.read(length) or b'{}')
-            s = load_state()
             if path == '/api/install/preview-github':
                 self.send(200, preview_github_install(body.get('url') or ''))
             elif path == '/api/install/commit':
@@ -2565,29 +2708,41 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/install/cancel':
                 cancel_install_preview(body.get('token') or '')
                 self.send(200, {'ok': True})
-            elif path == '/api/set':  # {agent, skills: [...], on: bool}
-                cur = set(s['agents'][body['agent']])
-                cur = cur | set(body['skills']) if body['on'] else cur - set(body['skills'])
-                s['agents'][body['agent']] = list(cur)
-                sync(s)
-                self.send(200, api_data())
+            elif path == '/api/apply':  # {changes: [{agent, skill, on}]}
+                log = apply_changes(body.get('changes'))
+                self.send(200, {'log': log, 'data': api_data()})
             elif path == '/api/delete':  # {skills: [...]}
                 names = body.get('skills') or []
                 log = remove_skills(names)
                 self.send(200, {'log': log, 'data': api_data()})
             elif path == '/api/outdated':  # optional {skills: [...]}
                 names = body.get('skills') or None
-                report = save_update_report(outdated(names))
+                report = save_update_report(outdated(names), names)
                 self.send(200, {'report': report, 'data': api_data(report)})
             elif path == '/api/update':  # {skills: [...] } or {all: true}
                 names = body.get('skills') or None
                 if body.get('all'):
                     names = None
+                scope = _with_pack_mates(names) if names else None
                 result = update_skills(names)
-                report = save_update_report(outdated(names))
+                report = save_update_report(outdated(scope), scope)
                 self.send(200, {'log': result['log'], 'updated': result.get('updated', []),
                                 'removed': result.get('removed', []),
                                 'data': api_data(report)})
+            elif path == '/api/fork':  # {name}
+                name = (body.get('name') or '').strip()
+                cat = catalog()
+                if name not in cat:
+                    raise ValueError(f'找不到 skill: {name}')
+                if cat[name]['origin'] == 'mine':
+                    raise ValueError(f'{name} 已经在 mine/ 中')
+                if os.path.exists(f'{MINE}/{name}'):
+                    raise ValueError(f'mine/{name} 已存在')
+                try:
+                    log = fork_skill(name)
+                except SystemExit as e:   # changed by someone else since the checks above
+                    raise ValueError(str(e))
+                self.send(200, {'log': log, 'data': api_data()})
             elif path == '/api/pack':
                 out = pack(body['agent'])
                 subprocess.run(['open', out])
@@ -2599,6 +2754,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, fix_doctor_issue(body))
             else:
                 self.send(404, {'error': 'not found'})
+        except BusyError as e:
+            self.send(409, {'error': str(e)})
         except (InstallError, ValueError) as e:
             self.send(400, {'error': str(e)})
         except Exception as e:
@@ -2637,7 +2794,8 @@ def main():
         print('\n'.join(sync()) or '已是最新')
     elif cmd == 'outdated':
         names = [a for a in sys.argv[2:] if not a.startswith('-')] or None
-        report = save_update_report(outdated(names))
+        report = outdated(names)
+        save_update_report(report, names)
         _print_outdated(report)
         c = report['counts']
         sys.exit(0 if c['outdated'] == 0 and c.get('removed', 0) == 0 and c['error'] == 0 else 1)
@@ -2680,4 +2838,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except BusyError as e:
+        sys.exit(str(e))
