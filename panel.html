@@ -1138,6 +1138,58 @@
   .seg button.active { box-shadow: 0 1px 2px rgba(17, 20, 24, 0.12); font-weight: 600; }
   .install-dialog { border-radius: 16px; }
   .install-dialog:focus { outline: none; }
+  .im-adv { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+  .im-adv > summary, .pv-log > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  .im-adv[open] > summary { margin-bottom: 12px; }
+  .im-adv .install-field + .install-field { margin-top: 12px; }
+  summary:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px; }
+  /* ---------- changes in an update ---------- */
+  .pv-dialog { width: min(880px, 100%); }
+  .pv-dialog .install-body { gap: 10px; }
+  .pv-dialog h3 { margin: 8px 0 0; font-size: 13px; font-family: var(--mono); }
+  .pv-log ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+  .alert.warn { background: #FFF7ED; color: #9A3412; }
+  .df { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+  .df summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #F7F8FA; cursor: pointer; font-size: 12px; list-style: none; }
+  .df summary::-webkit-details-marker { display: none; }
+  .df .p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .df .st { font-size: 11px; font-weight: 600; color: var(--brand-ink); }
+  .df .st.added { color: var(--on); }
+  .df .st.removed { color: var(--danger); }
+  .df .n { white-space: nowrap; font-family: var(--mono); }
+  .df .a { color: var(--on); font-weight: 600; }
+  .df .d { color: var(--danger); font-weight: 600; }
+  .dc { font-family: var(--mono); font-size: 12px; line-height: 1.6; border-top: 1px solid var(--line); }
+  .dl { display: flex; }
+  .dl i { width: 24px; flex-shrink: 0; text-align: center; font-style: normal; color: var(--muted); user-select: none; }
+  .dl span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
+  .dl.add { background: var(--on-soft); }
+  .dl.del { background: var(--danger-bg); }
+  .dl.gap { justify-content: center; color: var(--muted); background: #F7F8FA; }
+  .dl mark { background: #FDE68A; color: #7C2D12; border-radius: 3px; padding: 0 3px; }
+  .dn { margin: 8px 12px; font-size: 12px; color: var(--muted); }
+  /* ---------- backup ---------- */
+  .bk-setup { padding: 6px 18px 12px; font-size: 14px; max-width: 720px; }
+  .bk-setup ol { padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .bk-setup a, .bk-foot a { color: var(--brand); }
+  .bk-setup .dn { margin: 12px 0; }
+  .bk-row { display: flex; gap: 8px; margin-top: 8px; }
+  .bk-row input { flex: 1; min-width: 0; }
+  .bk-part { padding: 14px 18px; }
+  .bk-part + .bk-part { border-top: 1px solid var(--line-soft); }
+  .bk-part.warn { background: #FFFBF5; }
+  .bk-part h3 { margin: 0 0 8px; font-size: 13px; }
+  .bk-part ul, .bk-foot ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .bk-part li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+  .bk-part .more { color: var(--muted); }
+  .bk-part .dn { margin: 10px 0 0; }
+  .cf-t { flex: 1; min-width: 0; }
+  .cf-t small { display: block; color: var(--muted); font-size: 12px; }
+  .cf .seg { flex-shrink: 0; }
+  .cf .seg button { padding: 0 12px; white-space: nowrap; }
+  .bk-foot { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
+  .bk-foot .linkish { margin-left: auto; }
+  .bk-foot ul { margin-top: 6px; font-size: 12px; }
   .install-chip.on { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-ink); }
   #toast { border-radius: 10px; }
   .install-tabs { background: var(--bg); border-radius: 10px; }
@@ -1148,12 +1200,15 @@
     :root { --cell: 56px; --c-lead: 40px; --c-name: 124px; --c-info: 36px; --pad: 12px; }
     body { height: 100dvh; }
     .phone-only { display: inline-flex !important; }
+    .tabs button { padding: 0 9px; }
+    .tabs [data-view="matrix"] .tab-count { display: none; }
+    .cf { flex-wrap: wrap; }
+    .bk-row { flex-direction: column; }
     .topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
     .brand-name, .top-search kbd { display: none; }
     .tabs { margin: 0 auto 0 0; }
     .top-search { order: 6; flex: 1 1 0; min-width: 0; margin-left: 0; }
     #filterBtn { order: 5; }
-    #syncTopBtn { order: 7; }
     .side { display: none; }
     .side.open {
       display: flex; position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 46;
@@ -1163,7 +1218,7 @@
     .main { padding-top: 12px; }
     .mx-sticky { top: -12px; }
     .page-head .grow { flex: 1 1 0; }
-    .page-head p, .page-head .checked-at, .mx-name .ds, .mx-group .sub, .mx-group .repo-link, .selbar strong { display: none; }
+    .page-head p, .mx-name .ds, .mx-group .sub, .mx-group .repo-link, .selbar strong { display: none; }
     .page-head { align-items: center; margin-bottom: 14px; }
     .page-head h1 { font-size: 18px; }
     .page-head.keep p { display: block; }
@@ -1207,7 +1262,6 @@
   </label>
   <button type="button" class="btn phone-only" id="filterBtn" aria-controls="side" aria-expanded="false">筛选</button>
   <span class="status-dot">127.0.0.1:8765</span>
-  <button type="button" class="btn" id="syncTopBtn">同步</button>
   <button type="button" class="btn btn-brand" id="installTopBtn">＋ 安装</button>
 </header>
 
@@ -1234,6 +1288,9 @@
   </div>
 </div>
 
+<div id="previewModal" class="install-backdrop" role="presentation">
+  <div class="install-dialog pv-dialog" id="previewDialog" role="dialog" aria-modal="true" aria-labelledby="pvTitle" tabindex="-1"></div>
+</div>
 <div id="installModal" class="install-backdrop" role="presentation">
   <div class="install-dialog" id="installDialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="installTitle"></div>
 </div>
@@ -1262,7 +1319,7 @@ let busyLabel = '';
 let progressTimer = null;
 let progressStartedAt = 0;
 let healthRenderedIssues = [];
-let view = localStorage.getItem('view') === 'inbox' ? 'inbox' : 'matrix';
+let view = ['inbox', 'backup'].includes(localStorage.getItem('view')) ? localStorage.getItem('view') : 'matrix';
 let originFilter = localStorage.getItem('origin') || 'all';
 let curGroup = localStorage.getItem('group') || 'all';
 let healthFilter = localStorage.getItem('healthFilter') || 'all';
@@ -1365,16 +1422,16 @@ async function runSync() {
   busy = true;
   busyLabel = '同步中';
   render();
-  showProgress('正在同步…', '收编 ~/.agents/skills 并重建各 AI 软链');
+  showProgress('正在重新检查…', '收编新安装的 skill，重建快捷方式，再检查一遍');
   try {
     const res = await api('/api/sync', { method: 'POST', body: '{}' });
     const data = await res.json();
-    if (!res.ok) { toast('同步失败：' + (data.error || res.status)); return; }
+    if (!res.ok) { toast('检查失败：' + (data.error || res.status)); return; }
     D = data.data;
     doctorData = data.doctor || doctorData;
-    toast((data.log && data.log.length) ? data.log.join(' · ') : '已是最新');
+    toast((data.log && data.log.length) ? data.log.join(' · ') : (doctorData.ok ? '没有问题' : `发现 ${doctorData.total} 个问题`));
   } catch (e) {
-    toast('同步失败：' + e.message);
+    toast('检查失败：' + e.message);
   } finally {
     hideProgress();
     busy = false;
@@ -1409,7 +1466,7 @@ async function checkUpdates() {
   }
 }
 
-async function runUpdate(skills, label) {
+async function runUpdate(skills, label, reviewed = null) {   // reviewed: {rev} once the changes were shown
   if (busy) return;
   const up = outdatedMap();
   const rm = removedMap();
@@ -1424,9 +1481,9 @@ async function runUpdate(skills, label) {
   if (scopeUp) parts.push(`更新 ${scopeUp} 个`);
   if (scopeRm) parts.push(`删除已下架 ${scopeRm} 个`);
   const msg = skills && skills.length
-    ? `确认对 ${skills.length} 个 skill${label ? `（${label}）` : ''}执行：${parts.join('，') || '同步'}？\n已下架的会移入回收站，并从所有 AI 移除。`
-    : `确认执行：${parts.join('，') || '同步'}？\n已下架的会移入回收站，并从所有 AI 移除。`;
-  if (!confirm(msg)) return;
+    ? `确认对 ${skills.length} 个 skill${label ? `（${label}）` : ''}执行：${parts.join('，') || '更新'}？\n已下架的会移入回收站，并从所有 AI 移除。`
+    : `确认执行：${parts.join('，') || '更新'}？\n已下架的会移入回收站，并从所有 AI 移除。`;
+  if (!reviewed && !confirm(msg)) return;
   busy = true;
   busyLabel = '同步中';
   render();
@@ -1434,21 +1491,21 @@ async function runUpdate(skills, label) {
   if (scopeUp) subBits.push(`更新 ${scopeUp} 个`);
   if (scopeRm) subBits.push(`清理下架 ${scopeRm} 个`);
   showProgress(
-    '正在同步 skill…',
+    '正在更新 skill…',
     `${subBits.join(' · ') || '处理中'}。可能需要几分钟，请勿关闭页面`
   );
   try {
-    const body = skills && skills.length ? { skills } : { all: true };
+    const body = skills && skills.length ? { skills, rev: reviewed && reviewed.rev } : { all: true };
     const res = await api('/api/update', { method: 'POST', body: JSON.stringify(body) });
     const data = await res.json();
-    if (!res.ok) { toast('同步失败：' + (data.error || res.status)); return; }
+    if (!res.ok) { toast('更新失败：' + (data.error || res.status)); return; }
     D = data.data;
     const n = (data.updated || []).length;
     const r = (data.removed || []).length;
-    if (n || r) toast(`已更新 ${n} · 已删除下架 ${r}`);
-    else toast('没有需要同步的内容');
+    if (n || r) toast([n && `已更新 ${n} 个 skill`, r && `已清理下架 ${r} 个`].filter(Boolean).join('，'));
+    else toast('没有更新成功，请看待处理里的说明');
   } catch (e) {
-    toast('同步失败：' + e.message);
+    toast('更新失败：' + e.message);
   } finally {
     hideProgress();
     busy = false;
@@ -2062,9 +2119,23 @@ function visibleSkills() {
     return `${s.name} ${s.desc} ${s.path} ${s.source} ${s.pack || ''} ${s.repoUrl || ''}`.toLowerCase().includes(q);
   });
 }
+/** What updates together is one entry: a whole git pack, or a single skill. */
+function updateGroups() {
+  const map = new Map();
+  ((D.updates && D.updates.items) || []).forEach(x => {
+    if (!['outdated', 'removed', 'error'].includes(x.status)) return;
+    const git = x.via === 'git' && x.pack;
+    const id = git ? 'pack:' + x.pack : 'one:' + x.name;
+    if (!map.has(id)) map.set(id, { title: git ? x.pack : x.name, git, names: [], removed: [], error: '', detail: x.detail });
+    const g = map.get(id);
+    if (x.status === 'error') g.error = x.detail || '检查出错';
+    else (x.status === 'removed' ? g.removed : g.names).push(x.name);
+    if (x.status === 'outdated') g.detail = x.detail;
+  });
+  return [...map.values()];
+}
 function inboxCount() {
-  const up = Object.keys(outdatedMap()).length + Object.keys(removedMap()).length;
-  return up + ((doctorData && doctorData.total) || 0);
+  return updateGroups().filter(g => !g.error).length + ((doctorData && doctorData.total) || 0);
 }
 
 const SVG_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
@@ -2080,9 +2151,11 @@ function tileHtml(a, small) {
 /* ---------------------------------------------------------------- render: chrome */
 function renderTabs() {
   const n = inboxCount();
+  const b = backupCount();
   $('#tabs').innerHTML = `
     <button type="button" role="tab" data-view="matrix" aria-selected="${view === 'matrix'}">启用矩阵<span class="tab-count">${D.skills.length}</span></button>
-    <button type="button" role="tab" data-view="inbox" aria-selected="${view === 'inbox'}">待处理${n ? `<span class="tab-count hot">${n}</span>` : ''}</button>`;
+    <button type="button" role="tab" data-view="inbox" aria-selected="${view === 'inbox'}">待处理${n ? `<span class="tab-count hot">${n}</span>` : ''}</button>
+    <button type="button" role="tab" data-view="backup" aria-selected="${view === 'backup'}">备份${b.n ? `<span class="tab-count ${b.hot ? 'hot' : ''}" title="${b.hot ? '其他电脑有新改动' : '有改动还没备份'}">${b.n}</span>` : ''}</button>`;
 }
 
 function renderSide() {
@@ -2203,7 +2276,6 @@ function renderMatrix() {
   const allSel = skills.length > 0 && skills.every(s => sel.has(s.name));
   const someSel = !allSel && skills.some(s => sel.has(s.name));
   const q = $('#q').value.trim();
-  const checked = D.updates && D.updates.checked_at;
 
   const head = `<div class="mx-grid mx-head">
       <div class="lead stick s1"><button type="button" class="check ${allSel ? 'on' : (someSel ? 'mixed' : '')}" role="checkbox" aria-checked="${allSel ? 'true' : (someSel ? 'mixed' : 'false')}" data-sel-all aria-label="${allSel ? '取消全选' : '全选当前列表'}">${allSel ? SVG_CHECK : (someSel ? SVG_MINUS : '')}</button></div>
@@ -2227,7 +2299,7 @@ function renderMatrix() {
       <span class="sub">${esc(originLabel(g.origin))} · ${g.isPack ? '组包' : '独立'} · ${esc(g.relPath)}</span>
       ${g.repoUrl ? repoLinkHtml(g.repoUrl) : ''}
       <span class="grow"></span>
-      ${gu.length ? `<button type="button" class="grp-act" data-grp-update="${esc(g.id)}" ${busy ? 'disabled' : ''}>同步 ${gu.length} 个更新</button>` : ''}
+      ${gu.length ? `<button type="button" class="grp-act" data-grp-update="${esc(g.id)}" ${busy ? 'disabled' : ''}>查看更新</button>` : ''}
       <button type="button" class="grp-act" data-grp-select="${esc(g.id)}">选中本组</button>
       ${g.isPack ? `<button type="button" class="grp-act" data-grp-del="${esc(g.id)}" ${busy ? 'disabled' : ''}>删除整组</button>` : ''}
     </div></div>
@@ -2254,8 +2326,6 @@ function renderMatrix() {
         <h1>启用矩阵</h1>
         <p>勾选一个或多个 skill，再点列头的“加入”；也可以直接点格子。改动先暂存，点“应用”后一次重建软链。</p>
       </div>
-      <span class="checked-at" style="font-size:12px;color:var(--muted)">${checked ? `上次检查更新：${esc(checked)}` : '还没检查过更新'}</span>
-      <button type="button" class="btn" data-check-updates ${busy ? 'disabled' : ''}>检查更新</button>
     </div>
     <div class="mx-wrap"><div class="mx" style="--n:${agents.length}">
       <div class="mx-sticky">${selbarHtml(skills)}${head}</div>
@@ -2274,19 +2344,20 @@ function renderMatrix() {
 /* ---------------------------------------------------------------- render: inbox */
 function updatesCardHtml() {
   const report = D.updates;
-  const items = ((report && report.items) || []).filter(x => x.status === 'outdated' || x.status === 'removed' || x.status === 'error');
-  const actionable = items.filter(x => x.status !== 'error');
+  const groups = updateGroups();
+  const ready = groups.filter(g => !g.error);
   const dis = busy ? 'disabled' : '';
-  const rows = items.map(x => {
-    const pill = x.status === 'removed' ? '<span class="pill rm">上游已下架</span>'
-      : x.status === 'error' ? '<span class="pill mine">检查出错</span>' : '<span class="pill up">可更新</span>';
-    const btn = x.status === 'removed'
-      ? `<button type="button" class="btn btn-danger btn-sm" data-update="${esc(x.name)}" ${dis}>清理下架</button>`
-      : x.status === 'outdated' ? `<button type="button" class="btn btn-brand btn-sm" data-update="${esc(x.name)}" ${dis}>更新</button>` : '';
+  const rows = groups.map(g => {
+    const gone = g.removed.length ? `<span class="pill rm">${g.git ? `${g.removed.length} 个已下架` : '上游已下架'}</span>` : '';
+    const pill = g.error ? '<span class="pill mine">检查出错</span>' : (g.names.length ? '<span class="pill up">可更新</span>' : '') + gone;
+    const first = g.names[0] || g.removed[0];
+    const btn = g.error ? '' : (!g.git && g.removed.length
+      ? `<button type="button" class="btn btn-danger btn-sm" data-update="${esc(first)}" ${dis}>清理下架</button>`
+      : `<button type="button" class="btn btn-brand btn-sm" data-preview="${esc(first)}" ${dis}>查看改动</button>`);
     return `<div class="up-row">
       <div>
-        <div class="t"><button type="button" class="linkish mono" style="font-size:13px;color:var(--ink)" data-open="${esc(x.name)}">${esc(x.name)}</button>${pill}<span style="font-size:11px;color:var(--muted)">${esc(x.via || '')}${x.pack ? ' · ' + esc(x.pack) : ''}</span></div>
-        ${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ''}
+        <div class="t"><span class="nm">${esc(g.title)}</span>${pill}${g.git ? `<span style="font-size:12px;color:var(--muted)">整个仓库一起更新，含 ${g.names.length + g.removed.length} 个 skill</span>` : ''}</div>
+        ${g.error || g.detail ? `<div class="d">${esc(g.error || g.detail)}</div>` : ''}
       </div>
       <div style="display:flex;gap:6px">${btn}</div>
     </div>`;
@@ -2294,12 +2365,12 @@ function updatesCardHtml() {
   return `<section class="card" aria-labelledby="upTitle">
     <div class="card-head">
       <h2 id="upTitle">上游更新</h2>
-      <span class="meta">${report && report.checked_at ? `检查于 ${esc(report.checked_at)}` : '还没检查过'}</span>
+      <span class="meta">${report && report.checked_at ? `检查于 ${esc(report.checked_at)} · 每天自动检查` : '还没检查过'}</span>
       <span class="grow"></span>
       <button type="button" class="btn" data-check-updates ${dis}>检查更新</button>
-      ${actionable.length ? `<button type="button" class="btn btn-brand" data-update-all ${dis}>全部同步 (${actionable.length})</button>` : ''}
+      ${ready.length > 1 ? `<button type="button" class="btn" data-update-all ${dis}>全部更新 (${ready.length})</button>` : ''}
     </div>
-    ${items.length ? `<div>${rows}</div>` : `<div class="empty">${report ? '✓ 全部已是最新' : '点“检查更新”对比远程版本'}</div>`}
+    ${groups.length ? `<div>${rows}</div>` : `<div class="empty">${report ? '✓ 全部已是最新' : '点“检查更新”对比远程版本'}</div>`}
   </section>`;
 }
 
@@ -2394,7 +2465,7 @@ function renderDrawer() {
       <button type="button" class="icon-btn" data-close-drawer aria-label="关闭">${SVG_X}</button>
     </div>
     <p class="desc">${esc(s.desc || '（SKILL.md 里没有 description）')}</p>
-    ${up ? `<div class="alert up"><span class="grow">上游有新版本${up.detail ? '：' + esc(up.detail) : ''}</span><button type="button" class="btn btn-brand btn-sm" data-update="${esc(s.name)}" ${dis}>更新</button></div>` : ''}
+    ${up ? `<div class="alert up"><span class="grow">上游有新版本${up.detail ? '：' + esc(up.detail) : ''}</span><button type="button" class="btn btn-brand btn-sm" data-preview="${esc(s.name)}" ${dis}>查看改动</button></div>` : ''}
     ${rm ? `<div class="alert rm"><span class="grow">上游已删除这个 skill。可以先 Fork 到 mine/ 保留，或清理掉。</span><button type="button" class="btn btn-danger btn-sm" data-update="${esc(s.name)}" ${dis}>清理下架</button></div>` : ''}
     <div>
       <div class="sec-title">启用于 · ${onCount} 个 AI</div>
@@ -2490,8 +2561,8 @@ function giveFocus(ref) {
 /** Whatever is behind the drawer or the install dialog must not take focus or clicks. */
 function syncInert() {
   const drawerOpen = $('#drawerWrap').classList.contains('show');
-  document.querySelectorAll('.topbar, .app, #pbar').forEach(el => { el.inert = drawerOpen || !!IM; });
-  $('#drawerWrap').inert = !!IM;
+  document.querySelectorAll('.topbar, .app, #pbar').forEach(el => { el.inert = drawerOpen || !!IM || !!PV; });
+  $('#drawerWrap').inert = !!IM || !!PV;
 }
 
 function render() {
@@ -2501,13 +2572,12 @@ function render() {
   const scrolls = ['#main', '#side', '#drawer'].map(q => [$(q), $(q).scrollTop, $(q).scrollLeft]);
   renderTabs();
   renderSide();
-  if (view === 'inbox') renderInbox(); else renderMatrix();
+  if (view === 'inbox') renderInbox(); else if (view === 'backup') renderBackup(); else renderMatrix();
   renderDrawer();
   renderPending();
   const open = $('#drawerWrap').classList.contains('show');
   scrolls.forEach(([el, t, l]) => { el.scrollTop = t; el.scrollLeft = l; });
   syncInert();
-  $('#syncTopBtn').disabled = busy;
   $('#installTopBtn').disabled = busy;
   const filters = (originFilter !== 'all') + (curGroup !== 'all');
   $('#filterBtn').textContent = filters ? `筛选 ${filters}` : '筛选';
@@ -2533,6 +2603,9 @@ async function load() {
     if (!res.ok) throw new Error(data.error || res.status);
     D = data;
     render();
+    loadBackup(false).then(() => loadBackup(true));
+    if (view === 'backup') loadTrash();
+    autoCheckUpdates();
   } catch (e) {
     $('#main').innerHTML = `<div class="empty">加载失败：${esc(e.message)}<br><br><button type="button" class="btn" onclick="load()">重试</button></div>`;
   }
@@ -2541,14 +2614,16 @@ async function load() {
 /** Another tab or the CLI may have changed things. Staged changes and the selection are kept. */
 let refreshing = false;
 async function refreshQuietly() {
-  if (!D || busy || IM || refreshing || document.hidden) return;
+  if (!D || busy || IM || PV || refreshing || document.hidden) return;
+  loadBackup(true);
+  autoCheckUpdates();
   refreshing = true;
   const before = D;
   try {
     const [r1, r2] = await Promise.all([api('/api/data'), api('/api/doctor')]);
     if (!r1.ok || !r2.ok) return;
     const [data, doctor] = [await r1.json(), await r2.json()];
-    if (D !== before || busy || IM) return;   // something newer landed meanwhile
+    if (D !== before || busy || IM || PV) return;   // something newer landed meanwhile
     if (JSON.stringify(data) === JSON.stringify(D) && JSON.stringify(doctor) === JSON.stringify(doctorData)) return;
     D = data;
     doctorData = doctor;
@@ -2573,7 +2648,7 @@ async function resolveNative(skill, agentId) {
     .find(it => !it.stale && it.agentId === agentId && it.name === skill && (it.kind === 'native' || it.kind === 'external'));
   if (!find()) await loadDoctor();
   const it = find();
-  if (!it) { toast('没找到对应的检查项，请点“同步”后重试'); return; }
+  if (!it) { toast('没找到对应的检查项，请到“待处理”点“重新检查”'); return; }
   if (it.sameAsCatalog === true) { await handleDoctorAction('use_catalog', it); return; }
   drawerSkill = null;
   healthFilter = it.ignored ? HEALTH_IGNORED : it.kind;
@@ -2650,28 +2725,14 @@ async function packAgent(agentId) {
   });
 }
 
-async function refreshDoctor() {
-  if (busy) return;
-  busy = true;
-  render();
-  showProgress('正在体检…', '扫描软链、冲突与未收编内容');
-  try {
-    await loadDoctor();
-    toast(doctorData.ok ? '没有问题' : `发现 ${doctorData.total} 个问题`);
-  } catch (err) {
-    toast('体检失败：' + err.message);
-  } finally {
-    hideProgress();
-    busy = false;
-    render();
-  }
-}
+
 
 function setView(v) {
   view = v;
   localStorage.setItem('view', v);
   $('#main').scrollTop = 0;
   render();
+  if (v === 'backup') { loadTrash(); loadBackup(true); }
 }
 
 /* ---------------------------------------------------------------- events */
@@ -2680,7 +2741,6 @@ $('#tabs').onclick = e => {
   if (b) setView(b.dataset.view);
 };
 $('#q').oninput = () => { if (view !== 'matrix') { view = 'matrix'; localStorage.setItem('view', view); } render(); };
-$('#syncTopBtn').onclick = () => runSync();
 $('#installTopBtn').onclick = () => openInstallModal();
 
 function openSide(on) {
@@ -2717,6 +2777,8 @@ function handleCommon(e) {
   if (nat) { if (!busy) resolveNative(nat.dataset.native, nat.dataset.agent); return true; }
   const cell = e.target.closest('[data-cell]');
   if (cell && !busy) { toggleCell(cell.dataset.cell, cell.dataset.agent); return true; }
+  const pv = e.target.closest('[data-preview]');
+  if (pv) { openPreview(pv.dataset.preview); return true; }
   const upd = e.target.closest('[data-update]');
   if (upd) { runUpdate([upd.dataset.update], upd.dataset.update); return true; }
   const open = e.target.closest('[data-open]');
@@ -2726,6 +2788,7 @@ function handleCommon(e) {
 
 $('#main').onclick = e => {
   if (handleCommon(e)) return;
+  if (view === 'backup') { handleBackupClick(e); return; }
   const pick = e.target.closest('[data-pick]');
   if (pick) {
     const n = pick.dataset.pick;
@@ -2767,7 +2830,9 @@ $('#main').onclick = e => {
   if (gu) {
     const up = outdatedMap(), rm = removedMap();
     const g = buildGroups(D.skills).find(x => x.id === gu.dataset.grpUpdate);
-    if (g) runUpdate(g.skills.filter(s => up[s.name] || rm[s.name]).map(s => s.name), g.title);
+    const hit = g && g.skills.find(s => up[s.name] || rm[s.name]);
+    const via = hit && (up[hit.name] || rm[hit.name]).via;
+    if (via === 'git') openPreview(hit.name); else if (hit) setView('inbox');
     return;
   }
   const gd = e.target.closest('[data-grp-del]');
@@ -2782,7 +2847,7 @@ $('#main').onclick = e => {
   if (hf) { healthFilter = hf.dataset.health; localStorage.setItem('healthFilter', healthFilter); render(); return; }
 
   const id = e.target.closest('button') && e.target.closest('button').id;
-  if (id === 'refreshDoctorBtn') { refreshDoctor(); return; }
+  if (id === 'refreshDoctorBtn') { runSync(); return; }
   if (id === 'syncBtn') { runSync(); return; }
   if (id === 'relinkSafeBtn') {
     const cnt = ((doctorData && doctorData.issues) || []).filter(it =>
@@ -2843,12 +2908,13 @@ $('#pbar').onclick = e => {
 
 document.addEventListener('keydown', e => {
   const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-  if (e.key === '/' && !typing && !(IM && $('#installModal').classList.contains('show'))) {
+  if (e.key === '/' && !typing && !(IM && $('#installModal').classList.contains('show')) && !PV) {
     e.preventDefault();
     $('#q').focus();
     return;
   }
   if (e.key === 'Escape') {
+    if (PV) { closePreview(); return; }
     if (IM) return;
     if (drawerSkill) { drawerSkill = null; render(); return; }
     if ($('#side').classList.contains('open')) { openSide(false); return; }
@@ -3187,7 +3253,13 @@ function drawInstallModal() {
       ${IM.error ? `<div class="install-err">${esc(IM.error)}</div>` : ''}
       ${installPreviewSkillsHtml()}
       <div class="install-field">
-        <div class="install-label">安装到源目录</div>
+        <div class="install-label">安装后启用到（之后可以随时改）</div>
+        <div class="install-chip-row">${installAgentChipsHtml()}</div>
+      </div>
+      <details class="im-adv" ${IM.adv ? 'open' : ''}>
+        <summary>高级选项</summary>
+        <div class="install-field">
+          <div class="install-label">存放位置</div>
         <div class="install-origin-grid">
           <button type="button" class="install-origin-card ${isVendor ? 'active' : ''}" data-im-origin="vendor" ${IM.loading ? 'disabled' : ''}>
             <div class="install-origin-top"><span>vendor/（开源第三方）</span><span class="install-radio" aria-hidden="true"></span></div>
@@ -3199,19 +3271,14 @@ function drawInstallModal() {
           </button>
         </div>
       </div>
-      <div class="install-opts-grid">
         <div class="install-field">
-          <label class="install-label" for="installPackInput">归属组包（可选）</label>
+          <label class="install-label" for="installPackInput">放进分组（可选）</label>
           <input id="installPackInput" class="install-input" type="text" value="${esc(IM.pack)}" placeholder="留空则独立放置" ${IM.loading ? 'disabled' : ''}>
         </div>
-        <div class="install-field">
-          <div class="install-label">安装后同时启用到（可稍后切换）</div>
-          <div class="install-chip-row">${installAgentChipsHtml()}</div>
-        </div>
-      </div>
+      </details>
     </div>
     <div class="install-foot">
-      <div class="install-hint">安装完成后自动执行 <span class="mono">skillctl sync</span></div>
+      <div class="install-hint">${isVendor ? '按开源 skill 安装，之后可以检查更新' : '按自己的 skill 安装，不会被自动更新'}</div>
       <div class="install-foot-actions">
         <button type="button" class="btn" id="imCancelBtn" ${IM.loading ? 'disabled' : ''}>取消</button>
         <button type="button" class="btn btn-brand" id="imCommitBtn" ${canCommit ? '' : 'disabled'}>${selCnt ? `安装所选 ${selCnt} 个到 ${IM.origin}/` : `安装到 ${IM.origin}/`}</button>
@@ -3616,6 +3683,276 @@ $('#installDirInput').onchange = async e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && IM && !IM.loading) closeInstallModal();
 });
+
+
+/* ---------------------------------------------------------------- look before updating */
+let PV = null;
+let pvOpener = null;
+/** Invisible characters can hide instructions from a reader but not from an AI, so name them. */
+function showHidden(text) {
+  return esc(text).replace(/[\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|\uDB40[\uDC00-\uDC7F]/g,
+    c => `<mark title="看不见的字符">U+${c.codePointAt(0).toString(16).toUpperCase()}</mark>`);
+}
+async function openPreview(name) {
+  const ref = focusRef();
+  await withProgress('正在读取改动…', '和上游最新版本逐个文件对比', '读取改动失败', async () => {
+    PV = await postJson('/api/update/preview', { name });
+  });
+  if (!PV) return;
+  pvOpener = ref;
+  renderPreview();
+  $('#previewModal').classList.add('show');
+  syncInert();
+  $('#previewDialog').focus({ preventScroll: true });
+}
+function closePreview() {
+  PV = null;
+  $('#previewModal').classList.remove('show');
+  $('#previewDialog').innerHTML = '';
+  syncInert();
+  if (document.activeElement) document.activeElement.blur();
+  giveFocus(pvOpener || { region: '#main', q: '[data-none]' });
+}
+function renderPreview() {
+  const files = PV.files;
+  const sum = k => files.reduce((n, f) => n + f[k], 0);
+  const scripts = files.filter(f => f.script && f.status !== 'removed').map(f => f.path);
+  const bodies = files.map(f => f.lines.map(([t, x]) => t === '@' ? '<div class="dl gap">⋯</div>'
+    : `<div class="dl ${t === '+' ? 'add' : t === '-' ? 'del' : ''}"><i>${t === ' ' ? '' : t === '-' ? '−' : t}</i><span>${showHidden(x) || ' '}</span></div>`).join(''));
+  const hidden = bodies.some(b => b.includes('<mark'));
+  const label = { added: '新增', removed: '删除', modified: '修改' };
+  let last;
+  const list = files.map((f, i) => {
+    const owner = f.skill || '仓库里的其他文件';
+    const head = owner !== last ? `<h3>${esc(owner)}</h3>` : '';
+    last = owner;
+    return `${head}<details class="df" ${f.skill === PV.name || f.script || files.length <= 6 ? 'open' : ''}>
+      <summary><span class="st ${f.status}">${label[f.status]}</span><span class="p mono">${esc(f.path)}</span>
+        ${f.script ? '<span class="pill rm">脚本</span>' : ''}<span class="n"><b class="a">+${f.add}</b> <b class="d">−${f.del}</b></span></summary>
+      ${bodies[i] ? `<div class="dc">${bodies[i]}</div>` : ''}${f.note ? `<p class="dn">${esc(f.note)}</p>` : ''}
+    </details>`;
+  }).join('');
+  $('#previewDialog').innerHTML = `
+    <div class="install-head">
+      <div><h2 id="pvTitle">${esc(PV.title)} 的改动</h2>
+        <p>${files.length + PV.more} 个文件，新增 ${sum('add')} 行，删除 ${sum('del')} 行${PV.names.length > 1 ? ` · 这个仓库的 ${PV.names.length} 个 skill 会一起更新` : ''}</p></div>
+      <button type="button" class="install-close" data-pv="close" aria-label="关闭">${SVG_X}</button>
+    </div>
+    <div class="install-body">
+      ${hidden ? '<div class="alert rm">改动里有看不见的特殊字符（已用 U+ 标出）。它们可能被用来藏指令，请确认后再更新。</div>' : ''}
+      ${scripts.length ? `<div class="alert warn">改动了 ${scripts.length} 个脚本文件。更新后 AI 可能会运行它们，建议重点看一下：${esc(scripts.slice(0, 5).join('、'))}${scripts.length > 5 ? ' 等' : ''}</div>` : ''}
+      ${PV.dirty.length ? `<div class="alert rm">你在本机改过这个仓库里的文件：${esc(PV.dirty.slice(0, 5).join('、'))}。更新可能会失败，想保留改动请先 Fork。</div>` : ''}
+      ${PV.commits.length ? `<details class="pv-log"><summary>作者的更新说明（${PV.commits.length}${PV.commits.length >= 20 ? '+' : ''}）</summary><ul>${PV.commits.map(c => `<li><span class="mono">${esc(c.date)}</span> ${showHidden(c.text)}</li>`).join('')}</ul></details>` : ''}
+      ${list || '<div class="empty">文件内容没有变化</div>'}
+      ${PV.more ? `<p class="dn">还有 ${PV.more} 个文件没有显示</p>` : ''}
+    </div>
+    <div class="install-foot">
+      <div class="install-hint"></div>
+      <div class="install-foot-actions">
+        <button type="button" class="btn" data-pv="close">先不更新</button>
+        <button type="button" class="btn btn-brand" data-pv="update">更新</button>
+      </div>
+    </div>`;
+}
+$('#previewModal').onclick = e => {
+  const b = e.target.closest('[data-pv]');
+  if (e.target.id === 'previewModal' || (b && b.dataset.pv === 'close')) { closePreview(); return; }
+  if (!b) return;
+  const { name, rev } = PV;
+  const g = updateGroups().find(x => x.names.includes(name) || x.removed.includes(name));
+  closePreview();
+  runUpdate(g ? [...g.names, ...g.removed] : [name], name, { rev });
+};
+
+/** Once a day, in the background. The result only shows up as a number on the tab. */
+async function autoCheckUpdates() {
+  if (!D || !D.skills.some(s => s.origin === 'vendor')) return;
+  const at = D.updates && D.updates.checked_at ? new Date(D.updates.checked_at.replace(' ', 'T')).getTime() : 0;
+  const tried = Number(localStorage.getItem('autoCheckAt')) || 0;
+  if (Date.now() - at < 864e5 || Date.now() - tried < 36e5) return;
+  localStorage.setItem('autoCheckAt', String(Date.now()));
+  try {
+    const res = await api('/api/outdated', { method: 'POST', body: '{}' });
+    if (res.ok) refreshQuietly();
+  } catch { /* offline: try again in an hour */ }
+}
+
+/* ---------------------------------------------------------------- backup, other computers, trash */
+let BK = null;            // backup status from the server
+let bkError = '';
+let bkUrl = '';
+let bkChoice = {};
+let bkLoading = false;
+let TR = null;            // trash items
+let trashAll = false;
+
+async function loadBackup(fetchRemote) {
+  if (bkLoading || busy || (fetchRemote && BK && (!BK.connected || (view !== 'backup' && Date.now() / 1000 - (BK.fetchedAt || 0) < 600)))) return;
+  bkLoading = true;
+  try {
+    const old = BK && BK.fetchedAt;
+    BK = await postJson('/api/backup/status', { fetch: fetchRemote });
+    BK.fetchedAt = fetchRemote ? BK.checkedAt : old;
+    bkError = '';
+  } catch (e) {
+    if (fetchRemote) bkError = e instanceof TypeError ? '连不上 skillctl 服务' : e.message;
+  } finally {
+    bkLoading = false;
+  }
+  if (D && !busy) { if (view === 'backup') render(); else renderTabs(); }
+}
+async function loadTrash() {
+  try {
+    const res = await api('/api/trash');
+    if (res.ok) TR = (await res.json()).items;
+  } catch { /* the page already says when the server is gone */ }
+  if (D && !busy && view === 'backup') render();
+}
+function backupCount() {
+  if (!BK || !BK.connected) return { n: 0 };
+  const theirs = BK.down.length + BK.conflicts.length + BK.switchDown.length;
+  const ours = BK.up.length + BK.switchUp.length;
+  return { n: theirs || ours, hot: !!theirs };
+}
+const WHAT = { add: ['新增', 'up'], change: ['修改', 'mine'], delete: ['删除', 'rm'] };
+function unitRows(list) {
+  return list.map(x => `<li><span class="pill ${WHAT[x.what][1]}">${WHAT[x.what][0]}</span><span class="mono">${esc(x.key)}</span></li>`).join('');
+}
+function switchRows(list) {
+  const shown = list.slice(0, 8);
+  return shown.map(([ai, skill, on]) => `<li><span class="pill ${on ? 'up' : 'rm'}">${on ? '开启' : '关闭'}</span><span><span class="mono">${esc(skill)}</span> → ${esc(shortAgentLabel(ai))}</span></li>`).join('')
+    + (list.length > shown.length ? `<li class="more">以及另外 ${list.length - shown.length} 项开关</li>` : '');
+}
+function backupCardHtml() {
+  const dis = busy ? 'disabled' : '';
+  const err = bkError ? `<div class="alert rm" style="margin:14px 18px 0">${esc(bkError)}</div>` : '';
+  if (!BK || !BK.connected) {
+    return `<section class="card" aria-labelledby="bkTitle">
+      <div class="card-head"><h2 id="bkTitle">备份和多台电脑同步</h2></div>${err}
+      <div class="bk-setup">
+        <p>把你自己的 skill 和每个 AI 的启用设置存到你的私有 GitHub 仓库。换电脑不丢，几台电脑也能保持一致。</p>
+        <ol>
+          <li>在 GitHub 上<a href="https://github.com/new?name=my-skills&visibility=private" target="_blank" rel="noopener noreferrer">新建一个私有仓库</a>，里面什么都不用放。</li>
+          <li><label for="bkUrl">把仓库地址填到这里：</label>
+            <span class="bk-row"><input id="bkUrl" class="install-input" type="text" value="${esc(bkUrl)}" placeholder="https://github.com/你的用户名/my-skills" autocomplete="off" ${dis}>
+            <button type="button" class="btn btn-brand" data-bk="connect" ${dis}>连接</button></span></li>
+          <li>在其他电脑上装好 skillctl，填同一个地址。</li>
+        </ol>
+        <p class="dn">仓库必须是私有的，公开仓库会被拒绝。<span class="mono">.env</span> 之类的密钥文件不会上传。</p>
+      </div>
+    </section>`;
+  }
+  const { up, down, conflicts, switchUp, switchDown, skipped, risky } = BK;
+  const same = !(up.length + down.length + conflicts.length + switchUp.length + switchDown.length);
+  const waiting = conflicts.filter(c => !bkChoice[c.key]).length;
+  const part = (title, body) => body ? `<div class="bk-part"><h3>${title}</h3><ul>${body}</ul></div>` : '';
+  const did = { changed: '改过', deleted: '已删除' };
+  return `<section class="card" aria-labelledby="bkTitle">
+    <div class="card-head">
+      <h2 id="bkTitle">备份和多台电脑同步</h2>
+      <span class="meta">${BK.at ? `上次同步 ${esc(BK.at)}` : '还没同步过'}</span>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-bk="check" ${dis}>检查</button>
+      <button type="button" class="btn btn-brand" data-bk="run" ${dis || (same || waiting ? 'disabled' : '')}>${waiting ? `先选好 ${waiting} 项` : '同步'}</button>
+    </div>${err}
+    ${conflicts.length ? `<div class="bk-part warn"><h3>两台电脑都改过，请选保留哪一份</h3><ul>${conflicts.map(c => `<li class="cf">
+        <span class="cf-t"><span class="mono">${esc(c.key)}</span><small>这台电脑${did[c.here]}；另一台${did[c.there]}${c.who ? `（${esc(c.who)}）` : ''}</small></span>
+        <span class="seg" role="group" aria-label="${esc(c.key)} 保留哪一份">${[['here', '用这台的'], ['there', '用另一台的']].map(([v, l]) =>
+          `<button type="button" data-bk-pick="${esc(c.key)}" data-side="${v}" class="${bkChoice[c.key] === v ? 'active' : ''}" aria-pressed="${bkChoice[c.key] === v}" ${dis}>${l}</button>`).join('')}</span></li>`).join('')}</ul>
+      <p class="dn">没选中的那份会进它所在电脑的回收站，不会直接删掉。</p></div>` : ''}
+    ${part('会上传：这台电脑的改动', unitRows(up) + switchRows(switchUp))}
+    ${part('会下载：其他电脑的改动', unitRows(down) + switchRows(switchDown))}
+    ${risky.length ? `<div class="alert rm" style="margin:0 18px 14px">这些文件里好像有密钥，上传前请确认：${esc(risky.join('、'))}</div>` : ''}
+    ${same ? '<div class="empty">✓ 已经和备份一致</div>' : ''}
+    <div class="bk-foot"><span class="mono">${/^https:/.test(BK.url) ? repoLinkHtml(BK.url) : esc(BK.url)}</span>
+      ${skipped.length ? `<details><summary>${skipped.length} 个文件不会上传</summary><ul>${skipped.map(([p, why]) => `<li><span class="mono">${esc(p)}</span> · ${esc(why)}</li>`).join('')}</ul></details>` : ''}
+      <button type="button" class="linkish" data-bk="disconnect" ${dis}>断开连接</button></div>
+  </section>`;
+}
+function trashCardHtml() {
+  const dis = busy ? 'disabled' : '';
+  const items = TR || [];
+  const shown = trashAll ? items : items.slice(0, 20);
+  return `<section class="card" aria-labelledby="trTitle">
+    <div class="card-head"><h2 id="trTitle">回收站</h2><span class="meta">${items.length ? `${items.length} 项` : ''}</span><span class="grow"></span>
+      ${items.length ? `<button type="button" class="btn btn-danger" data-trash-empty ${dis}>清空</button>` : ''}</div>
+    ${shown.map(x => `<div class="up-row">
+      <div style="min-width:0"><div class="t"><span class="nm">${esc(x.name)}</span>${x.isSkill ? '' : '<span class="pill mine">文件夹</span>'}<span style="font-size:12px;color:var(--muted)">${esc(x.at)}</span></div>
+        ${x.desc ? `<div class="ds" style="font-size:12px;color:var(--muted)">${esc(x.desc)}</div>` : ''}
+        <div class="d">${esc(x.path)} · ${x.files} 个文件 · ${formatBytes(x.bytes)}</div></div>
+      <button type="button" class="btn btn-sm" data-restore="${esc(x.id)}" aria-label="恢复 ${esc(x.name)}" ${dis}>恢复</button>
+    </div>`).join('')}
+    ${items.length > shown.length ? `<div class="bk-foot"><button type="button" class="linkish" data-trash-all>显示全部 ${items.length} 项</button></div>` : ''}
+    ${items.length ? '' : `<div class="empty">${TR ? '回收站是空的' : '读取中…'}</div>`}
+  </section>`;
+}
+function renderBackup() {
+  $('#main').innerHTML = `
+    <div class="page-head keep"><div class="grow"><h1>备份</h1><p>备份你的 skill，在几台电脑之间保持一致，也能找回删掉的。</p></div></div>
+    <div style="max-width:1080px">${backupCardHtml()}${trashCardHtml()}</div>`;
+}
+async function connectBackup(accept) {
+  let ask = false;
+  await withProgress('正在连接…', '确认仓库是私有的，并读取已有的备份', '连接失败', async () => {
+    const r = await postJson('/api/backup/connect', { url: bkUrl, acceptUnknown: accept });
+    ask = !!r.confirmUnknown;
+    if (!ask) { BK = { ...r, fetchedAt: r.checkedAt }; bkChoice = {}; bkError = ''; toast('已连接。看一下会同步什么，再点“同步”'); }
+  });
+  if (ask && confirm('没能确认这个仓库是不是私有的。\n如果它是公开的，任何人都能看到你的 skill。\n\n你确定它是私有仓库吗？')) connectBackup(true);
+}
+async function runBackup() {
+  const gone = BK.up.filter(x => x.what === 'delete');
+  if (gone.length && !confirm(`这台电脑上已经没有下面 ${gone.length} 个，同步后备份和其他电脑也会删除：\n${gone.slice(0, 10).map(x => '· ' + x.key).join('\n')}${gone.length > 10 ? '\n· …' : ''}\n\n其他电脑上的会进回收站。继续吗？`)) return;
+  await withProgress('正在同步…', '先上传，再下载。请不要关闭页面', '同步失败', async () => {
+    const r = await postJson('/api/backup/run', { choices: bkChoice, rev: BK.rev });
+    D = r.data;
+    BK = { ...r.plan, fetchedAt: r.plan.checkedAt };
+    if (!r.done) { toast('其他电脑刚刚有新改动，请再看一眼'); return; }
+    bkChoice = {};
+    bkError = r.errors.length ? `有 ${r.errors.length} 项没完成，下次同步会再试：${r.errors.join('；')}` : '';
+    toast(r.errors.length ? '部分完成' : '同步完成');
+  });
+  loadTrash();
+  refreshQuietly();
+}
+function handleBackupClick(e) {
+  const pick = e.target.closest('[data-bk-pick]');
+  if (pick) { bkChoice[pick.dataset.bkPick] = pick.dataset.side; render(); return; }
+  const b = e.target.closest('[data-bk]');
+  if (b) {
+    if (b.dataset.bk === 'connect') connectBackup(false);
+    if (b.dataset.bk === 'run') runBackup();
+    if (b.dataset.bk === 'check') withProgress('正在检查…', '看看其他电脑有没有新改动', '检查失败', async () => {
+      const r = await postJson('/api/backup/status', { fetch: true });
+      BK = { ...r, fetchedAt: r.checkedAt };
+      bkError = '';
+    });
+    if (b.dataset.bk === 'disconnect' && confirm('断开后，这台电脑不再同步。\n本机的 skill 和 GitHub 上的备份都不会删除。')) {
+      withProgress('正在断开…', '', '断开失败', async () => { BK = await postJson('/api/backup/disconnect', {}); bkError = ''; });
+    }
+    return;
+  }
+  if (e.target.closest('[data-trash-all]')) { trashAll = true; render(); return; }
+  const rs = e.target.closest('[data-restore]');
+  if (rs) {
+    const it = TR.find(x => x.id === rs.dataset.restore);
+    if (it.occupied && !confirm(`原来的位置现在有同名的内容：\n${it.path}\n\n恢复后，现有的那份会移入回收站。继续吗？`)) return;
+    withProgress('正在恢复…', it.path, '恢复失败', async () => {
+      const r = await postJson('/api/trash/restore', { id: it.id });
+      D = r.data;
+      TR = r.items;
+      toast(`已恢复 ${it.name}`);
+    }).then(refreshQuietly);
+    return;
+  }
+  if (e.target.closest('[data-trash-empty]')
+      && confirm(`永久删除回收站里的 ${TR.length} 项（${formatBytes(TR.reduce((n, x) => n + x.bytes, 0))}）？\n删除后无法找回。`)) {
+    withProgress('正在清空…', '', '清空失败', async () => { TR = (await postJson('/api/trash/empty', {})).items; toast('回收站已清空'); });
+  }
+}
+$('#main').addEventListener('input', e => { if (e.target.id === 'bkUrl') bkUrl = e.target.value; });
+$('#main').addEventListener('keydown', e => { if (e.target.id === 'bkUrl' && e.key === 'Enter') connectBackup(false); });
+$('#installDialog').addEventListener('toggle', e => { if (IM && e.target.classList.contains('im-adv')) IM.adv = e.target.open; }, true);
 
 
 load();
