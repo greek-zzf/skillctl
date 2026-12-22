@@ -118,6 +118,32 @@ class Cli(Base):
         sk._rmtree(str(STORE / 'vendor/pack'))
         self.assertFalse((STORE / 'vendor/pack').exists())
 
+    def test_backup_is_optional_and_a_failed_check_is_reported(self):
+        """Never connected to a backup repo, and git is not even installed."""
+        up = TMP / 'optional'
+        skill(up / 'skills/pdf')
+        git(up, 'init', '-q', '-b', 'main'); git(up, 'add', '.'); git(up, 'commit', '-qm', '1')
+        (STORE / 'vendor').mkdir(parents=True)
+        subprocess.run(['git', 'clone', '-q', str(up), str(STORE / 'vendor/pack')], check=True, env=ENV)
+        skill(STORE / 'mine/weekly')
+        self.state(claude=['weekly', 'pdf'])
+        empty = TMP / 'no tools'
+        empty.mkdir()
+        env = {**ENV, 'PATH': str(empty), 'PYTHONIOENCODING': 'utf-8'}
+        run = lambda *a: subprocess.run([sys.executable, SCRIPT, *a], env=env, capture_output=True, text=True, encoding='utf-8')
+        for args in (['sync'], ['ls'], ['doctor'], ['fork', 'pdf'], ['rm', 'weekly']):
+            r = run(*args)
+            self.assertEqual(r.returncode, 0, f'{args}: {r.stdout}{r.stderr}')
+        self.assertLinked(HOME / '.claude/skills/pdf', STORE / 'mine/pdf')
+        sk._rmtree(str(STORE / 'mine/pdf'))
+        r = run('update')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('需要先安装 git', r.stdout)
+        r = run('backup')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('还没有连接备份仓库', r.stderr)
+        self.assertFalse([x for x in os.listdir(STORE / '_hub') if x.startswith('backup')])
+
     @unittest.skipUnless(WIN, 'Windows file locking')
     def test_folder_in_use_is_left_whole(self):
         src = skill(STORE / 'mine' / 'busy')

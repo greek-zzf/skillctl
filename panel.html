@@ -1204,6 +1204,7 @@
     .tabs [data-view="matrix"] .tab-count { display: none; }
     .cf { flex-wrap: wrap; }
     .bk-row { flex-direction: column; }
+    .bk-row input { flex: none; }
     .topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
     .brand-name, .top-search kbd { display: none; }
     .tabs { margin: 0 auto 0 0; }
@@ -1455,6 +1456,7 @@ async function checkUpdates() {
     const up = c.outdated || 0;
     const rm = c.removed || 0;
     if (up || rm) toast(`可更新 ${up} · 已下架 ${rm}`);
+    else if (c.error) toast('有些没能检查，原因见「待处理」');
     else toast('全部已是最新');
   } catch (e) {
     toast('检查失败：' + e.message);
@@ -1559,13 +1561,13 @@ async function withProgress(title, sub, failLabel, fn) {
 async function deleteSkills(skills, label) {
   if (!skills.length) return;
   const msg = skills.length === 1
-    ? `确认删除「${skills[0]}」？\n源文件会移入 ~/skill-sources/_hub/trash（可恢复），并同步从所有 AI 移除。`
-    : `确认删除整组「${label}」（共 ${skills.length} 个 skill）？\n源文件会移入 ~/skill-sources/_hub/trash（可恢复），并同步从所有 AI 移除。`;
+    ? `确认删除「${skills[0]}」？\n会移入回收站（可恢复），并从所有 AI 移除。`
+    : `确认删除整组「${label}」（共 ${skills.length} 个 skill）？\n会移入回收站（可恢复），并从所有 AI 移除。`;
   if (!confirm(msg)) return;
   await withProgress('正在移入回收站…', `共 ${skills.length} 个 skill`, '删除失败', async () => {
     const data = await postJson('/api/delete', { skills });
     D = data.data;
-    toast(`已删除 ${skills.length} 个 skill（已移入回收站）`);
+    toast(`已移入回收站，可在「备份与恢复」里找回`);
   });
 }
 
@@ -1924,7 +1926,7 @@ async function handleDoctorAction(act, it) {
       name: it.name,
     }, '正在移除软链…');
   } else if (act === 'trash_entry') {
-    if (!confirm(`确认将「${it.name}」（${it.scope}）移入回收站？\n可在 ~/skill-sources/_hub/trash/ 找回。`)) return;
+    if (!confirm(`确认将「${it.name}」（${it.scope}）移入回收站？\n可在「备份与恢复」里找回。`)) return;
     await runDoctorFix({
       action: 'trash_entry',
       scope: it.kind === 'staging' ? 'staging' : 'agent',
@@ -2001,7 +2003,7 @@ async function handleDoctorAction(act, it) {
     const cmp = (keepMeta && dropMeta)
       ? versionChangeNote(dropMeta, keepMeta, '将移入回收站', '将保留')
       : '';
-    const head = `确认保留：\n${keepPath}\n\n并移入回收站（~/skill-sources/_hub/trash/）：\n${dropPath}`;
+    const head = `确认保留：\n${keepPath}\n\n并移入回收站（可在「备份与恢复」里找回）：\n${dropPath}`;
     if (!confirm([head, cmp].filter(Boolean).join('\n\n'))) return;
     await runDoctorFix({
       action: 'resolve_conflict',
@@ -2155,7 +2157,7 @@ function renderTabs() {
   $('#tabs').innerHTML = `
     <button type="button" role="tab" data-view="matrix" aria-selected="${view === 'matrix'}">启用矩阵<span class="tab-count">${D.skills.length}</span></button>
     <button type="button" role="tab" data-view="inbox" aria-selected="${view === 'inbox'}">待处理${n ? `<span class="tab-count hot">${n}</span>` : ''}</button>
-    <button type="button" role="tab" data-view="backup" aria-selected="${view === 'backup'}">备份${b.n ? `<span class="tab-count ${b.hot ? 'hot' : ''}" title="${b.hot ? '其他电脑有新改动' : '有改动还没备份'}">${b.n}</span>` : ''}</button>`;
+    <button type="button" role="tab" data-view="backup" aria-selected="${view === 'backup'}">备份与恢复${b.n ? `<span class="tab-count ${b.hot ? 'hot' : ''}" title="${b.hot ? '其他电脑有新改动' : '有改动还没备份'}">${b.n}</span>` : ''}</button>`;
 }
 
 function renderSide() {
@@ -2329,7 +2331,7 @@ function renderMatrix() {
     </div>
     <div class="mx-wrap"><div class="mx" style="--n:${agents.length}">
       <div class="mx-sticky">${selbarHtml(skills)}${head}</div>
-      <div class="mx-body">${body || '<div class="empty">没有匹配的 skill，请调整搜索或筛选</div>'}</div>
+      <div class="mx-body">${body || `<div class="empty">${D.skills.length ? '没有匹配的 skill，请调整搜索或筛选' : '还没有 skill。点右上角「安装」，从 GitHub 或本地添加'}</div>`}</div>
     </div></div>
     <div class="legend">
       <span><i style="background:#1F2328"></i>已启用（格子是该 AI 的颜色）</span>
@@ -2356,7 +2358,7 @@ function updatesCardHtml() {
       : `<button type="button" class="btn btn-brand btn-sm" data-preview="${esc(first)}" ${dis}>查看改动</button>`);
     return `<div class="up-row">
       <div>
-        <div class="t"><span class="nm">${esc(g.title)}</span>${pill}${g.git ? `<span style="font-size:12px;color:var(--muted)">整个仓库一起更新，含 ${g.names.length + g.removed.length} 个 skill</span>` : ''}</div>
+        <div class="t"><span class="nm">${esc(g.title)}</span>${pill}${g.git && !g.error ? `<span style="font-size:12px;color:var(--muted)">整个仓库一起更新，含 ${g.names.length + g.removed.length} 个 skill</span>` : ''}</div>
         ${g.error || g.detail ? `<div class="d">${esc(g.error || g.detail)}</div>` : ''}
       </div>
       <div style="display:flex;gap:6px">${btn}</div>
@@ -2602,6 +2604,8 @@ async function load() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.status);
     D = data;
+    // nothing enabled anywhere yet: start with every column on, and keep them after the first switch
+    if (!D.agents.some(a => (a.enabled || []).length)) D.agents.forEach(a => { if (!(a.id in railVisibility)) setAgentVisible(a.id, true); });
     render();
     loadBackup(false).then(() => loadBackup(true));
     if (view === 'backup') loadTrash();
@@ -3769,7 +3773,8 @@ async function autoCheckUpdates() {
   if (!D || !D.skills.some(s => s.origin === 'vendor')) return;
   const at = D.updates && D.updates.checked_at ? new Date(D.updates.checked_at.replace(' ', 'T')).getTime() : 0;
   const tried = Number(localStorage.getItem('autoCheckAt')) || 0;
-  if (Date.now() - at < 864e5 || Date.now() - tried < 36e5) return;
+  const failed = at && D.updates.items.some(x => x.status === 'error');   // e.g. it was offline: try again in an hour
+  if ((Date.now() - at < 864e5 && !failed) || Date.now() - tried < 36e5) return;
   localStorage.setItem('autoCheckAt', String(Date.now()));
   try {
     const res = await api('/api/outdated', { method: 'POST', body: '{}' });
@@ -3828,7 +3833,7 @@ function backupCardHtml() {
   const err = bkError ? `<div class="alert rm" style="margin:14px 18px 0">${esc(bkError)}</div>` : '';
   if (!BK || !BK.connected) {
     return `<section class="card" aria-labelledby="bkTitle">
-      <div class="card-head"><h2 id="bkTitle">备份和多台电脑同步</h2></div>${err}
+      <div class="card-head"><h2 id="bkTitle">备份和多台电脑同步</h2><span class="meta">可选，不设置也不影响其他功能</span></div>${err}
       <div class="bk-setup">
         <p>把你自己的 skill 和每个 AI 的启用设置存到你的私有 GitHub 仓库。换电脑不丢，几台电脑也能保持一致。</p>
         <ol>
@@ -3888,8 +3893,8 @@ function trashCardHtml() {
 }
 function renderBackup() {
   $('#main').innerHTML = `
-    <div class="page-head keep"><div class="grow"><h1>备份</h1><p>备份你的 skill，在几台电脑之间保持一致，也能找回删掉的。</p></div></div>
-    <div style="max-width:1080px">${backupCardHtml()}${trashCardHtml()}</div>`;
+    <div class="page-head keep"><div class="grow"><h1>备份与恢复</h1><p>找回删掉的 skill；需要的话，还能备份到 GitHub，在几台电脑之间同步。</p></div></div>
+    <div style="max-width:1080px">${BK && BK.connected ? backupCardHtml() + trashCardHtml() : trashCardHtml() + backupCardHtml()}</div>`;
 }
 async function connectBackup(accept) {
   let ask = false;

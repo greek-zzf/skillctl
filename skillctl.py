@@ -1600,7 +1600,9 @@ def _folder_hash_from_tree(tree, skill_path):
 
 
 def _git(cwd, *args, timeout=60):
-    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+    # the daily check runs by itself: never wait for a password in the terminal
+    env = {**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C'}
+    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, env=env)
 
 
 def _vendor_git_packs():
@@ -1649,12 +1651,25 @@ def _git_remote_skill_names(pack_dir):
     return names
 
 
+def _git_error(err):
+    """git's message in words the user can act on."""
+    if re.search(r'could not read Username|Authentication failed|terminal prompts disabled|Permission denied|error: 40[13]', err):
+        return '没有权限访问这个仓库。请先在终端运行 gh auth login 登录 GitHub，或配置好 SSH key，然后重试'
+    if re.search(r'not found|does not exist|does not appear to be a git', err, re.I):
+        return '找不到这个仓库，或者当前登录的账号没有权限'
+    if re.search(r'resolve host|Failed to connect|timed out|Connection (refused|reset)|unable to access', err):
+        return '连不上仓库，请检查网络后重试'
+    return 'git 出错：' + (err.splitlines() or ['未知错误'])[-1][:200]
+
+
 def _check_git_pack(pack_dir):
     """Return (status, detail) for a git vendor pack: outdated|current|error."""
+    if not shutil.which('git'):
+        return 'error', '需要先安装 git，才能检查和更新整个仓库'
     try:
         fetch = _git(pack_dir, 'fetch', '--quiet', '--prune', timeout=90)
         if fetch.returncode != 0:
-            return 'error', (fetch.stderr or fetch.stdout or 'git fetch failed').strip()[:200]
+            return 'error', _git_error((fetch.stderr or fetch.stdout).strip())
         head = _git(pack_dir, 'rev-parse', 'HEAD')
         if head.returncode != 0:
             return 'error', '无法读取 HEAD'
@@ -1668,7 +1683,7 @@ def _check_git_pack(pack_dir):
         n = behind.stdout.strip() if behind.returncode == 0 else '?'
         return 'outdated', f'{local[:12]} → {upstream[:12]}（落后 {n}）'
     except subprocess.TimeoutExpired:
-        return 'error', 'git fetch 超时'
+        return 'error', '连接仓库超时，请检查网络后重试'
     except OSError as e:
         return 'error', str(e)
 
@@ -1812,7 +1827,8 @@ def update_skills(names=None, check_first=True, rev=None):
                 else:
                     log.append(f'找不到: {n}')
         if not targets and not to_remove:
-            return {'log': log or ['没有可更新或需清理的 skill'], 'report': report,
+            failed = sorted({f'{x["pack"] or x["name"]}：{x["detail"]}' for x in report['items'] if x['status'] == 'error'})
+            return {'log': log or [f'检查失败 {x}' for x in failed] or ['没有可更新或需清理的 skill'], 'report': report,
                     'updated': [], 'removed': []}
     else:
         if not names:
@@ -2024,7 +2040,7 @@ BACKUP_README = """# skillctl 备份
 
 由 [skillctl](https://github.com/greek-zzf/skillctl) 自动维护，用来备份和在多台电脑之间同步 skill。
 
-请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份」页，填入这个仓库的地址。
+请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份与恢复」页，填入这个仓库的地址。
 """
 SECRET_FILE = re.compile(r'(\.env(\.(?!example$|sample$|template$).+)?|.*\.(pem|key|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519)|\.netrc|\.npmrc|credentials\.json)', re.I)
 SECRET_TEXT = re.compile(rb'gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{50}|sk-[\w-]{32}|AKIA[0-9A-Z]{16}|xox[abp]-[\w-]{20}|AIza[\w-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
@@ -2067,13 +2083,7 @@ def _backup_git(*args, cwd=None, timeout=120, exact=True):
     err = (r.stderr or r.stdout).strip()
     if re.search(r'non-fast-forward|fetch first|\[rejected\]|cannot lock ref', err):
         raise ValueError('另一台电脑刚刚也同步了，请再点一次')
-    if re.search(r'could not read Username|Authentication failed|terminal prompts disabled|Permission denied|error: 40[13]', err):
-        raise ValueError('没有权限访问这个仓库。请先在终端运行 gh auth login 登录 GitHub，或配置好 SSH key，然后重试')
-    if re.search(r'not found|does not exist|does not appear to be a git', err, re.I):
-        raise ValueError('找不到这个仓库，或者当前登录的账号没有权限')
-    if re.search(r'resolve host|Failed to connect|timed out|Connection (refused|reset)|unable to access', err):
-        raise ValueError('连不上仓库，请检查网络后重试')
-    raise ValueError('git 出错：' + (err.splitlines() or ['未知错误'])[-1][:200])
+    raise ValueError(_git_error(err))
 
 
 def _repo_visibility(url):
@@ -2386,7 +2396,7 @@ def backup_run(choices=None, rev=None, reviewed=False):
                 return {'done': False, 'plan': _public_plan(cfg, plan)}
             gone = sum(x['what'] == 'delete' for x in plan['up'])
             if not reviewed and gone >= 3 and gone * 2 > len(plan['there']):   # e.g. the folder is not mounted
-                raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份」页同步')
+                raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份与恢复」页同步')
             here, there, log, errors = plan['here'], plan['there'], [], []
             up = [x['key'] for x in plan['up']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'here']
             down = [x['key'] for x in plan['down']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'there']
@@ -3604,20 +3614,22 @@ def main():
             save_update_report(outdated())
         c = (result.get('report') or {}).get('counts') or {}
         ok = bool(result.get('updated') or result.get('removed')
-                  or (c.get('outdated', 0) == 0 and c.get('removed', 0) == 0))
+                  or not (c.get('outdated') or c.get('removed') or c.get('error')))
         sys.exit(0 if ok else 1)
     elif cmd == 'backup':
         try:
             if len(sys.argv) > 2:
                 r = backup_connect(sys.argv[2])
                 if r.get('confirmUnknown'):
-                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「备份」页连接')
+                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「备份与恢复」页连接')
                 print(f'已连接 {r["url"]}')
+            elif not _backup_cfg():
+                sys.exit('还没有连接备份仓库。第一次请加上地址：skillctl backup https://github.com/你的用户名/my-skills')
             r = backup_run()
         except ValueError as e:
             sys.exit(str(e))
         if not r['done']:
-            sys.exit('这些 skill 两台电脑都改过，请到面板的「备份」页选择保留哪一份：\n  '
+            sys.exit('这些 skill 两台电脑都改过，请到面板的「备份与恢复」页选择保留哪一份：\n  '
                      + '\n  '.join(c['key'] for c in r['plan']['conflicts']))
         print('\n'.join(r['log'] + [f'✗ {e}' for e in r['errors']]) or '两边已经一致')
         sys.exit(1 if r['errors'] else 0)
