@@ -20,12 +20,131 @@ Agents:  skill dirs are resolved locally (candidate paths + ~/.*/skills discover
   skillctl rm <name>  move a skill source to trash and clean up all agent symlinks
   skillctl pack <agent>  zip enabled skills for upload (chatgpt / claude-desktop)
 """
-import atexit, base64, fcntl, functools, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, zipfile
+import atexit, base64, functools, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import defaultdict
 from contextlib import contextmanager
 
-H = os.path.expanduser('~')
+IS_WIN = os.name == 'nt'
+if IS_WIN:
+    import msvcrt
+else:
+    import fcntl
+
+
+# ---------------------------------------------------------------- platform
+def _fwd(p):
+    """Paths are kept with forward slashes everywhere; Windows accepts them too."""
+    return p.replace('\\', '/') if IS_WIN else p
+
+
+def _tilde(p):
+    """Shorten the home directory to ~ for display."""
+    p = _fwd(p)
+    same = os.path.normcase(p[:len(H)]) == os.path.normcase(H)
+    return '~' + p[len(H):] if same and p[len(H):len(H) + 1] in ('', '/') else p
+
+
+def _is_link(p):
+    """Symlink, or on Windows a directory junction (what we and `npx skills` create there)."""
+    if os.path.islink(p):
+        return True
+    if not IS_WIN:
+        return False
+    try:
+        return os.lstat(p).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except (OSError, AttributeError):
+        return False
+
+
+def _link_dir(target, p):
+    """Link p -> target. Junctions need no admin rights or developer mode, unlike symlinks."""
+    if not IS_WIN:
+        os.symlink(target, p)
+        return
+    target, p = os.path.abspath(target), os.path.abspath(p)
+    try:
+        import _winapi
+        _winapi.CreateJunction(target, p)
+    except (ImportError, AttributeError, OSError):   # e.g. the home directory is on a network drive
+        if os.path.isdir(p) and not _is_link(p):
+            os.rmdir(p)   # CreateJunction makes an empty directory first; rmdir refuses a non-empty one
+        os.symlink(target, p, target_is_directory=True)
+
+
+def _retry_busy(fn, *args):
+    """Windows refuses to touch files another process has open, often only for a moment."""
+    for delay in (0.05, 0.1, 0.2, 0.4, 0.8, None):
+        try:
+            return fn(*args)
+        except PermissionError:
+            if not IS_WIN or delay is None:
+                raise
+            time.sleep(delay)
+
+
+def _move(src, dst):
+    if IS_WIN:
+        # shutil.move would fall back to copy + delete and could leave half of a folder behind
+        try:
+            return _retry_busy(os.rename, src, dst)
+        except PermissionError:
+            raise ValueError(f'{_tilde(src)} 正被其他程序占用，请关闭后重试')
+        except OSError:
+            pass   # other drive, or dst exists: same handling as elsewhere
+    return shutil.move(src, dst)
+
+
+def _rmtree(path):
+    def writable(fn, p, _exc):   # git marks its object files read-only
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            fn(p)
+        except OSError:
+            pass
+    if IS_WIN:
+        shutil.rmtree(path, **{'onexc' if sys.version_info >= (3, 12) else 'onerror': writable})
+    else:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _load_json(path):
+    def read():
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    return _retry_busy(read)
+
+
+def _save_json(path, data, indent):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=indent, ensure_ascii=False)
+    _retry_busy(os.replace, tmp, path)
+
+
+def _open_url(url):
+    if sys.platform == 'darwin':
+        subprocess.run(['open', url])
+    else:
+        webbrowser.open(url)
+
+
+def _show_in_files(p, select=False):
+    """Open a folder in the file manager, or reveal one item in it. Never fails the caller."""
+    try:
+        if sys.platform == 'darwin':
+            subprocess.run(['open', *(['-R'] if select else []), p], check=False)
+        elif not IS_WIN:
+            subprocess.Popen(['xdg-open', os.path.dirname(p) if select else p],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif select:
+            subprocess.Popen(f'explorer /select,"{os.path.normpath(p)}"')   # a path cannot contain quotes
+        else:
+            os.startfile(os.path.normpath(p))
+    except OSError:
+        pass
+
+H = _fwd(os.path.expanduser('~'))
 TOOL = os.path.dirname(os.path.realpath(__file__))  # this repo / install dir
 STORE = f'{H}/skill-sources'             # skill sources live outside this repo
 MINE = f'{STORE}/mine'
@@ -77,10 +196,9 @@ NATIVE_ALLOWED = set()                   # per-agent native dirs to leave untouc
 
 def _points_into_store(path):
     try:
-        rp = os.path.realpath(path)
+        return in_store(path)
     except OSError:
         return False
-    return rp.startswith(STORE + '/') or rp.startswith(STAGING + '/')
 
 
 def _skill_dir_score(path):
@@ -97,7 +215,7 @@ def _skill_dir_score(path):
             continue
         entries += 1
         p = f'{path}/{n}'
-        if os.path.islink(p) and _points_into_store(p):
+        if _is_link(p) and _points_into_store(p):
             links_in_store += 1
     return (links_in_store, entries)
 
@@ -141,7 +259,7 @@ def _looks_like_agent_skills(path):
         return False
     for n in names:
         p = f'{path}/{n}'
-        if os.path.islink(p) or os.path.isfile(f'{p}/SKILL.md'):
+        if _is_link(p) or os.path.isfile(f'{p}/SKILL.md'):
             return True
     return False
 
@@ -222,7 +340,7 @@ def frontmatter(path):
 
 def lock_sources():
     try:
-        return {k: v.get('source', '') for k, v in json.load(open(LOCK))['skills'].items()}
+        return {k: v.get('source', '') for k, v in _load_json(LOCK)['skills'].items()}
     except (OSError, ValueError, KeyError):
         return {}
 
@@ -233,6 +351,7 @@ def _walk_nested(cat, base, origin, source, pack, seen, conflicts):
         if root.count(os.sep) - base.count(os.sep) > 3:
             dirs[:] = []
         if 'SKILL.md' in files and root != base:
+            root = _fwd(root)
             n = os.path.basename(root)
             if n in seen:
                 conflicts.append((origin, n, seen[n], root))
@@ -300,12 +419,16 @@ def state_lock(wait=LOCK_WAIT_SEC):
     try:
         if outermost:
             os.makedirs(HUB, exist_ok=True)
-            f = open(f'{HUB}/.lock', 'a')
+            f = open(f'{HUB}/.lock', 'a', encoding='utf-8')
             while True:
                 try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if IS_WIN:
+                        f.seek(0)
+                        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
-                except BlockingIOError:
+                except (BlockingIOError, PermissionError):   # flock / msvcrt
                     if time.monotonic() >= deadline:
                         f.close()
                         raise busy from None
@@ -314,6 +437,9 @@ def state_lock(wait=LOCK_WAIT_SEC):
         yield
     finally:
         if outermost and _state_lock_file is not None:
+            if IS_WIN:
+                _state_lock_file.seek(0)
+                msvcrt.locking(_state_lock_file.fileno(), msvcrt.LK_UNLCK, 1)
             _state_lock_file.close()   # closing releases the flock
             _state_lock_file = None
         _STATE_LOCK.release()
@@ -330,7 +456,7 @@ def locked(fn):
 def load_state():
     agents = get_agents()
     if os.path.exists(STATE):
-        s = json.load(open(STATE))
+        s = _load_json(STATE)
     else:  # bootstrap from what is linked right now
         s = {'agents': {}, 'known': sorted(catalog())}
         for a, (_, d) in agents.items():
@@ -348,14 +474,12 @@ def save_state(s):
     s['agents'] = {a: sorted(set(v)) for a, v in s['agents'].items()}
     s['known'] = sorted(set(s['known']))
     # preserve optional keys like updates
-    tmp = STATE + '.tmp'
-    json.dump(s, open(tmp, 'w'), indent=1, ensure_ascii=False)
-    os.replace(tmp, STATE)
+    _save_json(STATE, s, 1)
 
 
 def in_store(p):
     rp = os.path.realpath(p)
-    return rp.startswith(STORE + '/') or rp.startswith(STAGING + '/')
+    return any(_is_under(rp, root) or _is_under(rp, os.path.realpath(root)) for root in (STORE, STAGING))
 
 
 def scan(agent):
@@ -368,7 +492,7 @@ def scan(agent):
         p = f'{d}/{n}'
         if n.startswith('.') or n in IGNORE:
             continue
-        if os.path.islink(p):
+        if _is_link(p):
             out[n] = 'broken' if not os.path.exists(p) else ('linked' if in_store(p) else 'external')
         elif os.path.isdir(p):
             out[n] = 'native'
@@ -378,7 +502,7 @@ def scan(agent):
 def trash(p):
     dst = f'{TRASH}/{time.strftime("%Y%m%d-%H%M%S")}/{os.path.relpath(p, H)}'
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.move(p, dst)
+    _move(p, dst)
     return dst
 
 
@@ -406,7 +530,7 @@ def ingest(s, log):
     _scan_root(existing_vendor, VENDOR, 'vendor', '开源 · 独立', '', [])
     for n in sorted(os.listdir(STAGING)):
         p = f'{STAGING}/{n}'
-        if n.startswith('.') or os.path.islink(p) or not os.path.isfile(f'{p}/SKILL.md'):
+        if n.startswith('.') or _is_link(p) or not os.path.isfile(f'{p}/SKILL.md'):
             continue
         dst = _vendor_dst(n, locks, existing_vendor)
         if os.path.exists(dst):
@@ -415,10 +539,10 @@ def ingest(s, log):
         else:
             log.append(f'新增 {n}')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.move(p, dst)
+        _move(p, dst)
         if n not in s['known']:  # brand-new: enable where the installer linked it
             for a, (_, d) in get_agents().items():
-                if d and os.path.islink(f'{d}/{n}'):
+                if d and _is_link(f'{d}/{n}'):
                     s['agents'].setdefault(a, []).append(n)
             s['known'].append(n)
 
@@ -438,7 +562,7 @@ def sync_agent(s, agent, cat, log):
     for n in sorted(want):
         p = f'{d}/{n}'
         if not os.path.lexists(p):
-            os.symlink(cat[n]['path'], p)
+            _link_dir(cat[n]['path'], p)
             log.append(f'{agent}: 开启 {n}')
 
 
@@ -466,11 +590,11 @@ def fork_skill(name):
     if name not in cat:
         sys.exit(f'找不到 skill: {name}')
     if cat[name]['origin'] == 'mine':
-        sys.exit(f'{name} 已经在 mine/ 中: {cat[name]["path"].replace(H, "~")}')
+        sys.exit(f'{name} 已经在 mine/ 中: {_tilde(cat[name]["path"])}')
     dst = f'{MINE}/{name}'
     os.makedirs(MINE, exist_ok=True)
     shutil.copytree(cat[name]['path'], dst, symlinks=True)
-    return [f'已复制到 {dst.replace(H, "~")}（优先于 vendor/）'] + sync()
+    return [f'已复制到 {_tilde(dst)}（优先于 vendor/）'] + sync()
 
 
 def _has_skill(d):
@@ -480,7 +604,7 @@ def _has_skill(d):
 def _purge_lock(names):
     """Drop skills from ~/.agents/.skill-lock.json so they won't be re-tracked."""
     try:
-        data = json.load(open(LOCK))
+        data = _load_json(LOCK)
     except (OSError, ValueError):
         return
     skills = data.get('skills') or {}
@@ -492,9 +616,7 @@ def _purge_lock(names):
     if not changed:
         return
     data['skills'] = skills
-    tmp = LOCK + '.tmp'
-    json.dump(data, open(tmp, 'w'), indent=2, ensure_ascii=False)
-    os.replace(tmp, LOCK)
+    _save_json(LOCK, data, 2)
 
 
 @locked
@@ -511,12 +633,12 @@ def remove_skills(names):
             packs_to_check.add(f'{base}/{info["pack"]}')
         if os.path.exists(p):
             trash(p)
-            log.append(f'已移入回收站: {p.replace(H, "~")}')
+            log.append(f'已移入回收站: {_tilde(p)}')
             removed.append(name)
     for pd in sorted(packs_to_check):
         if os.path.isdir(pd) and not _has_skill(pd):
             trash(pd)
-            log.append(f'空组目录已移入回收站: {pd.replace(H, "~")}')
+            log.append(f'空组目录已移入回收站: {_tilde(pd)}')
     if removed:
         _purge_lock(removed)
     return log + sync()
@@ -576,7 +698,7 @@ def _skill_dir_snapshot(root):
                     continue
                 fp = os.path.join(cur, fn)
                 rel = os.path.relpath(fp, root)
-                if os.path.islink(fp):
+                if _is_link(fp):
                     items[rel] = ('link', os.readlink(fp))
                 else:
                     st = os.stat(fp)
@@ -589,7 +711,7 @@ def _skill_dir_snapshot(root):
     except OSError:
         return None, None
     meta = {
-        'path': root.replace(H, '~') if root.startswith(H) else root,
+        'path': _tilde(root),
         'version': _frontmatter_version(os.path.join(root, 'SKILL.md')),
         'mtime': time.strftime('%Y-%m-%d %H:%M', time.localtime(max_mtime)) if max_mtime else None,
         'mtimeTs': int(max_mtime) if max_mtime else 0,
@@ -636,12 +758,12 @@ def _issue(kind, scope, message, name=None, path=None, hint=None, **extra):
     if name:
         item['name'] = name
     if path:
-        item['path'] = path.replace(H, '~') if path.startswith(H) else path
+        item['path'] = _tilde(path)
     if hint:
         item['hint'] = hint
     for k, v in extra.items():
         if v is not None:
-            item[k] = v.replace(H, '~') if isinstance(v, str) and k in ('altPath', 'target') and v.startswith(H) else v
+            item[k] = _tilde(v) if isinstance(v, str) and k in ('altPath', 'target') else v
     return item
 
 
@@ -658,6 +780,7 @@ def _safe_entry_name(name):
         and name not in ('.', '..')
         and '/' not in name
         and '\\' not in name
+        and not (IS_WIN and ':' in name)   # drive letters, alternate streams
     )
 
 
@@ -680,7 +803,7 @@ def _allowed_reveal_roots():
 
 
 def _is_under(path, root):
-    np, nr = os.path.normpath(path), os.path.normpath(root)
+    np, nr = (os.path.normcase(os.path.normpath(x)) for x in (path, root))
     return np == nr or np.startswith(nr + os.sep)
 
 
@@ -689,7 +812,7 @@ def _replace_with_store_link(s, agent_id, name, cat, log):
     if not d:
         return False
     p = os.path.join(d, name)
-    if os.path.islink(p):
+    if _is_link(p):
         if os.path.exists(p) and os.path.realpath(p) == os.path.realpath(cat[name]['path']):
             return False
         os.unlink(p)
@@ -736,9 +859,9 @@ def _set_frontmatter_desc(skill_md, desc):
     else:
         new_text = f'---\ndescription: {quoted}\n---\n\n{text}'
     tmp = skill_md + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         f.write(new_text)
-    os.replace(tmp, skill_md)
+    _retry_busy(os.replace, tmp, skill_md)
 
 
 def doctor_report():
@@ -762,7 +885,7 @@ def doctor_report():
         same = (s1 is not None and s2 is not None and s1 == s2)
         dstats = None if same else _diff_stats(s1, s2)
         all_issues.append(_issue(
-            'conflict', origin, f'重名冲突: {p1.replace(H, "~")} vs {p2.replace(H, "~")}',
+            'conflict', origin, f'重名冲突: {_tilde(p1)} vs {_tilde(p2)}',
             name=n, path=p1,
             hint='同名 skill 只会启用其中一个；保留其一，另一个会移入回收站',
             key=key, altPath=p2, sameAsAlt=same,
@@ -866,7 +989,7 @@ def doctor_report():
             if x.startswith('.'):
                 continue
             p = os.path.join(STAGING, x)
-            is_link = os.path.islink(p)
+            is_link = _is_link(p)
             has_md = (not is_link) and os.path.isfile(os.path.join(p, 'SKILL.md'))
             target = os.path.realpath(p) if is_link else None
             key = _issue_key('staging', 'staging', x)
@@ -885,7 +1008,7 @@ def doctor_report():
                 target=target, inCatalog=x in cat))
 
     grok = f'{H}/.grok/config.toml'
-    if os.path.exists(grok) and 'skills = false' not in open(grok).read():
+    if os.path.exists(grok) and 'skills = false' not in open(grok, encoding='utf-8', errors='ignore').read():
         key = _issue_key('grok_compat', 'grok', 'config')
         all_issues.append(_issue(
             'grok_compat', 'Grok', '仍会额外读取 ~/.claude/skills 和 ~/.cursor/skills',
@@ -971,8 +1094,8 @@ def fix_doctor_issue(body):
             raise ValueError('路径不在允许范围内')
         if not os.path.lexists(nt):
             raise ValueError(f'路径不存在: {nt}')
-        subprocess.run(['open', '-R', nt], check=False)
-        message = '已在访达中显示'
+        _show_in_files(nt, select=True)
+        message = '已打开所在文件夹'
 
     elif action == 'remove_broken':
         if body.get('all'):
@@ -989,7 +1112,7 @@ def fix_doctor_issue(body):
             if a not in agents or not agents[a][1] or not _safe_entry_name(n):
                 raise ValueError('无效的工具或 skill 名称')
             p = os.path.join(agents[a][1], n)
-            if not (os.path.islink(p) and not os.path.exists(p)):
+            if not (_is_link(p) and not os.path.exists(p)):
                 raise ValueError('该项已不是失效软链')
             os.unlink(p)
             log.append(f'{agents[a][0]}: 移除死链 {n}')
@@ -1002,7 +1125,7 @@ def fix_doctor_issue(body):
         if n not in cat:
             raise ValueError(f'仓库里找不到 {n}')
         p = os.path.join(agents[a][1], n)
-        if os.path.islink(p) and not os.path.exists(p):
+        if _is_link(p) and not os.path.exists(p):
             os.unlink(p)
         elif os.path.lexists(p):
             raise ValueError('目标位置已存在其他文件，未改动')
@@ -1041,7 +1164,7 @@ def fix_doctor_issue(body):
             raise ValueError('无效的名称')
         if body.get('scope') == 'staging':
             p = os.path.join(STAGING, n)
-            if not os.path.islink(p):
+            if not _is_link(p):
                 raise ValueError('目标不是软链')
             os.unlink(p)
             log.append(f'~/.agents/skills: 移除软链 {n}')
@@ -1051,7 +1174,7 @@ def fix_doctor_issue(body):
             if a not in agents or not agents[a][1]:
                 raise ValueError('无效的工具')
             p = os.path.join(agents[a][1], n)
-            if not (os.path.islink(p) and not in_store(p)):
+            if not (_is_link(p) and not in_store(p)):
                 raise ValueError('目标不是外部软链')
             os.unlink(p)
             log.append(f'{agents[a][0]}: 移除外部软链 {n}')
@@ -1063,20 +1186,20 @@ def fix_doctor_issue(body):
             raise ValueError('无效的名称')
         if body.get('scope') == 'staging':
             p = os.path.join(STAGING, n)
-            if not os.path.lexists(p) or os.path.islink(p):
+            if not os.path.lexists(p) or _is_link(p):
                 raise ValueError('目标不存在或是软链（请用移除软链）')
             dst = trash(p)
-            log.append(f'移入回收站: {dst.replace(H, "~")}')
+            log.append(f'移入回收站: {_tilde(dst)}')
             message = f'已将 {n} 移入回收站'
         else:
             a = body.get('agentId') or ''
             if a not in agents or not agents[a][1]:
                 raise ValueError('无效的工具')
             p = os.path.join(agents[a][1], n)
-            if not (os.path.isdir(p) and not os.path.islink(p)):
+            if not (os.path.isdir(p) and not _is_link(p)):
                 raise ValueError('目标不是真实目录')
             dst = trash(p)
-            log.append(f'移入回收站: {dst.replace(H, "~")}')
+            log.append(f'移入回收站: {_tilde(dst)}')
             message = f'已将 {n} 移入回收站'
 
     elif action == 'use_catalog':
@@ -1125,7 +1248,7 @@ def fix_doctor_issue(body):
         if a not in agents or not agents[a][1] or not _safe_entry_name(n):
             raise ValueError('无效的工具或 skill 名称')
         src = os.path.join(agents[a][1], n)
-        if not (os.path.isdir(src) and not os.path.islink(src)):
+        if not (os.path.isdir(src) and not _is_link(src)):
             raise ValueError('源路径不是真实目录')
         if not os.path.isfile(os.path.join(src, 'SKILL.md')):
             raise ValueError('目录内缺少 SKILL.md，无法收编')
@@ -1135,7 +1258,7 @@ def fix_doctor_issue(body):
                 raise ValueError(f'仓库已存在 {n}，请确认是否覆盖')
             dst = cat[n]['path']
             bak = trash(dst)
-            log.append(f'仓库旧版已备份至 {bak.replace(H, "~")}')
+            log.append(f'仓库旧版已备份至 {_tilde(bak)}')
         elif origin == 'mine':
             dst = os.path.join(MINE, n)
         else:
@@ -1144,8 +1267,8 @@ def fix_doctor_issue(body):
             dst = _vendor_dst(n, lock_sources(), existing_vendor)
 
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.move(src, dst)
-        log.append(f'已收编 {n} -> {dst.replace(H, "~")}')
+        _move(src, dst)
+        log.append(f'已收编 {n} -> {_tilde(dst)}')
 
         cat = catalog()
         enabled = s['agents'].setdefault(a, [])
@@ -1180,7 +1303,7 @@ def fix_doctor_issue(body):
         if not os.path.isfile(os.path.join(keep_path, 'SKILL.md')):
             raise ValueError('保留目录无效')
         bak = trash(drop_path)
-        log.append(f'已将冲突目录移入回收站: {bak.replace(H, "~")}')
+        log.append(f'已将冲突目录移入回收站: {_tilde(bak)}')
         needs_sync = True
         message = f'已保留一处 {n}，另一处移入回收站'
 
@@ -1230,8 +1353,9 @@ def doctor():
 def pack(agent):
     cat, s = catalog(), load_state()
     out = f'{DIST}/{agent}'
-    shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(out)
+    if os.path.isdir(out):
+        _rmtree(out)
+    os.makedirs(out, exist_ok=True)
     for n in s['agents'][agent]:
         if n not in cat:
             continue
@@ -1249,7 +1373,7 @@ def pack(agent):
 # ---------------------------------------------------------------- updates
 def load_lock():
     try:
-        return json.load(open(LOCK)).get('skills', {})
+        return _load_json(LOCK).get('skills', {})
     except (OSError, ValueError, AttributeError):
         return {}
 
@@ -1279,7 +1403,7 @@ def _git_origin(path):
     try:
         r = subprocess.run(
             ['git', '-C', path, 'remote', 'get-url', 'origin'],
-            capture_output=True, text=True, timeout=3,
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=3,
         )
         if r.returncode == 0:
             return normalize_repo_url(r.stdout.strip())
@@ -1315,7 +1439,7 @@ def _github_token():
         if os.environ.get(key):
             return os.environ[key]
     try:
-        r = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
@@ -1377,7 +1501,7 @@ def _folder_hash_from_tree(tree, skill_path):
 
 
 def _git(cwd, *args, timeout=60):
-    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(['git', '-C', cwd, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
 
 
 def _vendor_git_packs():
@@ -1624,11 +1748,17 @@ def _perform_updates(log, report, targets, to_remove):
 
     updated = []
 
+    if IS_WIN:   # .cmd arguments go through cmd.exe, so let nothing but plain names in
+        odd = [n for n in lock_names if not re.fullmatch(r'[\w.-]+', n)]
+        if odd:
+            log.append(f'✗ 名称含特殊字符，请手动更新: {", ".join(odd)}')
+            lock_names = [n for n in lock_names if n not in odd]
     if lock_names:
         log.append(f'通过 npx skills update 更新 {len(lock_names)} 个…')
-        cmd = ['npx', '--yes', 'skills', 'update', *lock_names, '-g', '-y']
+        # npx is a .cmd file on Windows: it needs the full name
+        cmd = [shutil.which('npx') or 'npx', '--yes', 'skills', 'update', *lock_names, '-g', '-y']
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=H)
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600, cwd=H)
             out = ((r.stdout or '') + (r.stderr or '')).strip()
             out = re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', out)
             out = re.sub(r'[\r\|◐◓◑◒◇]+', '', out)
@@ -1705,7 +1835,7 @@ class InstallError(Exception):
 
 def _cleanup_dir(path):
     if path and os.path.isdir(path):
-        shutil.rmtree(path, ignore_errors=True)
+        _rmtree(path)
 
 
 def _cleanup_all_previews():
@@ -1747,6 +1877,8 @@ def _validate_rel_parts(raw_path):
     parts = [p for p in norm.split('/') if p not in ('', '.')]
     if any(p == '..' for p in parts):
         raise InstallError('包含非法路径穿越（../），已拒绝处理')
+    if IS_WIN and any(':' in p for p in parts):
+        raise InstallError('文件名包含 Windows 不支持的字符“:”')
     return parts
 
 
@@ -1870,7 +2002,7 @@ def _discover_skills_in_dir(scan_root, base_root=None, fallback_name=None, cat=N
             c = cat[name]
             conflict = {
                 'origin': c['origin'],
-                'path': c['path'].replace(H, '~'),
+                'path': _tilde(c['path']),
                 'pack': c.get('pack'),
             }
         found.append({
@@ -1974,7 +2106,7 @@ def _fetch_github_to_dir(parsed, tmp_dir):
             m = re.search(r'-([0-9a-f]{7,40})$', top_name)
             if m:
                 commit = m.group(1)
-        shutil.move(inner, repo_dir)
+        _move(inner, repo_dir)
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, InstallError, OSError) as e:
         tar_err = e
         if isinstance(e, InstallError) and '安全上限' in str(e):
@@ -1994,7 +2126,7 @@ def _fetch_github_to_dir(parsed, tmp_dir):
         env = os.environ.copy()
         env['GIT_TERMINAL_PROMPT'] = '0'
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=90, env=env)
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90, env=env)
         except subprocess.TimeoutExpired:
             raise InstallError('拉取 GitHub 仓库超时（90s），请检查网络或稍后重试')
         if r.returncode != 0:
@@ -2223,7 +2355,7 @@ def _write_lock_entries(updates):
     if not updates:
         return
     try:
-        data = json.load(open(LOCK)) if os.path.exists(LOCK) else {}
+        data = _load_json(LOCK) if os.path.exists(LOCK) else {}
     except (OSError, ValueError):
         data = {}
     if not isinstance(data, dict):
@@ -2248,9 +2380,7 @@ def _write_lock_entries(updates):
             rec['ref'] = meta['ref']
         skills[name] = rec
     os.makedirs(os.path.dirname(LOCK), exist_ok=True)
-    tmp = LOCK + '.tmp'
-    json.dump(data, open(tmp, 'w'), indent=2, ensure_ascii=False)
-    os.replace(tmp, LOCK)
+    _save_json(LOCK, data, 2)
 
 
 def _unique_skill_name(base, taken):
@@ -2335,7 +2465,7 @@ def commit_install(token, origin, pack_name, enable_agents, item_actions):
                 continue
 
             if os.path.exists(dst):
-                backup_path = trash(dst).replace(H, '~')
+                backup_path = _tilde(trash(dst))
 
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copytree(
@@ -2369,7 +2499,7 @@ def commit_install(token, origin, pack_name, enable_agents, item_actions):
                 'originalName': sk['name'],
                 'origin': origin,
                 'pack': pack or (existing.get('pack') if status == 'overwritten' and existing else None),
-                'path': dst.replace(H, '~'),
+                'path': _tilde(dst),
                 'status': status,
                 'backup': backup_path,
                 'tracked': tracked,
@@ -2427,7 +2557,7 @@ def _plugin_skill_entries(plugin_dir, plugin_name, version, has_mcp, has_hooks, 
         entry = {
             'plugin': plugin_name,
             'version': str(version) if version else None,
-            'path': sp.replace(H, '~') if sp.startswith(H) else sp,
+            'path': _tilde(sp),
             'hasMcp': bool(has_mcp),
             'hasHooks': bool(has_hooks),
             'mtime': mtime,
@@ -2536,7 +2666,7 @@ def api_data(update_info=None):
     agents = []
     for a, (label, d) in get_agents().items():
         sc = scan(a)
-        agents.append({'id': a, 'label': label, 'dir': d.replace(H, '~') if d else None,
+        agents.append({'id': a, 'label': label, 'dir': _tilde(d) if d else None,
                        'enabled': [n for n in s['agents'].get(a, []) if n in cat],
                        'native': sorted(n for n, k in sc.items() if k in ('native', 'external')),
                        'plugins': _scan_agent_plugins(a)})
@@ -2545,7 +2675,7 @@ def api_data(update_info=None):
         repo = resolve_repo_url(n, v, lock.get(n), pack_remotes)
         skills.append({
             'name': n, 'desc': v['desc'], 'origin': v['origin'], 'source': v['source'],
-            'pack': v['pack'], 'path': v['path'].replace(H, '~'),
+            'pack': v['pack'], 'path': _tilde(v['path']),
             'repoUrl': repo or None,
         })
     data = {'agents': agents, 'skills': skills}
@@ -2745,7 +2875,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'log': log, 'data': api_data()})
             elif path == '/api/pack':
                 out = pack(body['agent'])
-                subprocess.run(['open', out])
+                _show_in_files(out)
                 self.send(200, {'path': out})
             elif path == '/api/sync':
                 log = sync()
@@ -2762,12 +2892,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send(500, {'error': str(e)})
 
 
+class Server(ThreadingHTTPServer):
+    # On Windows this option would let a second skillctl silently share the port
+    allow_reuse_address = not IS_WIN
+
+
 def ui():
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = f'http://127.0.0.1:{PORT}'
+    try:
+        srv = Server(('127.0.0.1', PORT), Handler)
+    except OSError:
+        sys.exit(f'端口 {PORT} 已被占用。如果 skillctl 已经在运行，直接打开 {url} 即可')
     print(f'Skill 管理面板: {url}   (Ctrl+C 退出)')
     if '--no-open' not in sys.argv:
-        subprocess.run(['open', url])
+        _open_url(url)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -2787,6 +2925,10 @@ def _print_outdated(report):
 
 
 def main():
+    if IS_WIN:   # when piped, the legacy code page cannot print every character
+        for stream in (sys.stdout, sys.stderr):
+            if stream and not stream.isatty():
+                stream.reconfigure(encoding='utf-8', errors='replace')
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'ui'
     if cmd == 'ui':
         ui()
@@ -2822,7 +2964,7 @@ def main():
         wanted = [sys.argv[2]] if len(sys.argv) > 2 else list(agents)
         for a in wanted:
             label, d = agents[a]
-            loc = f' ({d.replace(H, "~")})' if d else ''
+            loc = f' ({_tilde(d)})' if d else ''
             print(f'== {label}{loc} ({len(s["agents"].get(a, []))})')
             print('  ' + ', '.join(s['agents'].get(a, [])))
     elif cmd == 'fork' and len(sys.argv) > 2:

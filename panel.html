@@ -1784,7 +1784,7 @@ function issueActionsHtml(it, idx, sameNameCounts) {
         out.push(btn('ignore', '忽略'));
       } else {
         out.push(btn('trash_entry', '移入回收站', 'btn-danger'));
-        if (it.path) out.push(btn('reveal', '在访达显示'));
+        if (it.path) out.push(btn('reveal', '打开所在文件夹'));
         out.push(btn('ignore', '忽略'));
       }
       break;
@@ -1797,7 +1797,7 @@ function issueActionsHtml(it, idx, sameNameCounts) {
       } else {
         out.push(btn('ignore', '忽略', 'btn-brand'));
         out.push(btn('unlink_external', '移除软链', 'btn-danger'));
-        if (it.path) out.push(btn('reveal', '在访达显示'));
+        if (it.path) out.push(btn('reveal', '打开所在文件夹'));
       }
       break;
     case 'staging':
@@ -1823,15 +1823,15 @@ function issueActionsHtml(it, idx, sameNameCounts) {
     case 'conflict':
       out.push(btn('keep_first', '保留前者'));
       out.push(btn('keep_second', '保留后者'));
-      if (it.path) out.push(btn('reveal', '在访达显示'));
+      if (it.path) out.push(btn('reveal', '打开所在文件夹'));
       break;
     case 'no_desc':
       out.push(btn('set_desc', '补写描述', 'btn-brand'));
-      if (it.path) out.push(btn('reveal', '在访达显示'));
+      if (it.path) out.push(btn('reveal', '打开所在文件夹'));
       out.push(btn('ignore', '忽略'));
       break;
     case 'grok_compat':
-      if (it.path) out.push(btn('reveal', '在访达显示', 'btn-brand'));
+      if (it.path) out.push(btn('reveal', '打开所在文件夹', 'btn-brand'));
       out.push(btn('ignore', '忽略'));
       break;
     default:
@@ -1847,7 +1847,7 @@ async function handleDoctorAction(act, it) {
   } else if (act === 'unignore') {
     await runDoctorFix({ action: 'unignore', key: it.key }, '正在恢复…');
   } else if (act === 'reveal') {
-    await runDoctorFix({ action: 'reveal', path: it.path }, '正在打开访达…');
+    await runDoctorFix({ action: 'reveal', path: it.path }, '正在打开文件夹…');
   } else if (act === 'sync_staging') {
     await runSync();
   } else if (act === 'remove_broken') {
