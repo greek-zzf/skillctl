@@ -25,7 +25,9 @@ Claude Code、Cursor、Codex、Antigravity、Grok……每个工具都有自己�
 
 ## 快速开始
 
-需要 Python 3.9 以上，在 macOS 上使用体验最完整。
+需要 `git` 和 Python 3.9 以上，支持 macOS、Windows 和 Linux。
+
+**macOS / Linux**
 
 ```bash
 git clone https://github.com/greek-zzf/skillctl.git ~/skillctl
@@ -34,7 +36,18 @@ ln -sf ~/skillctl/skillctl.py ~/.local/bin/skillctl
 skillctl
 ```
 
-浏览器会自动打开 <http://127.0.0.1:8765>。如果提示找不到 `skillctl` 命令，请把 `~/.local/bin` 加进 `PATH`。
+如果提示找不到 `skillctl` 命令，请把 `~/.local/bin` 加进 `PATH`。
+
+**Windows**（在 PowerShell 里运行）
+
+```powershell
+git clone https://github.com/greek-zzf/skillctl.git $HOME\skillctl
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$HOME\skillctl", 'User')
+```
+
+关掉 PowerShell 重新打开，输入 `skillctl` 即可。不需要管理员权限，也不用打开开发者模式。
+
+启动后浏览器会自动打开 <http://127.0.0.1:8765>。
 
 **第一次打开时，已有的 skill 会这样处理：**
 
@@ -47,7 +60,7 @@ skillctl
 
 **问题**：想让 Claude Code、Cursor 和 Codex 都用同一个 skill，就得复制三份。之后改了其中一份，另外两份还是旧的。
 
-**办法**：skill 只在 `~/skill-sources` 存一份，各工具的文件夹里放的是指向它的快捷方式（软链）。改一处，所有工具都是新的。
+**办法**：skill 只在 `~/skill-sources` 存一份，各工具的文件夹里放的是指向它的快捷方式（软链，Windows 上是目录联接）。改一处，所有工具都是新的。
 
 ```text
 ~/skill-sources/mine/weekly-review      ← 真正的文件，只有这一份
@@ -139,8 +152,11 @@ Fork 会复制一份到 `mine/`，所有工具自动改用你的这份，之后�
 **提示「页面已过期」怎么办？**<br>
 这是因为 skillctl 重启过，刷新页面就好。
 
-**支持 Windows 吗？**<br>
-目前不支持。Linux 上请用 `skillctl ui --no-open` 启动，再手动打开网址。
+**Windows 上文件放在哪？**<br>
+文中的 `~` 就是你的用户文件夹，比如 `~/skill-sources` 是 `C:\Users\你的用户名\skill-sources`。
+
+**提示文件夹「正被其他程序占用」怎么办？**<br>
+这是 Windows 的限制：有程序正在用这个文件夹里的文件。关掉对应的编辑器或 AI 工具再试，文件不会受影响。
 
 ## 不想开面板？用命令行
 
