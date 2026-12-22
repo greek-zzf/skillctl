@@ -143,11 +143,15 @@ class Panel(Base):
         self.state(claude=['s00'], cursor=[], codex=[], chatgpt=['s00', 'deep'])
         self.srv = subprocess.Popen([sys.executable, SCRIPT, 'ui', '--no-open'], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.addCleanup(self.stop)
-        for _ in range(100):
+        page, deadline = '', time.time() + 15   # starting must be quick, too
+        while not page:
             try:
                 page = urllib.request.urlopen(URL).read().decode()
-                break
             except OSError:
+                if self.srv.poll() is not None:
+                    self.fail('panel exited: ' + self.srv.stderr.read().decode('utf-8', 'replace'))
+                if time.time() > deadline:
+                    self.fail('panel did not start within 15 s')
                 time.sleep(0.1)
         self.token = re.search(r'skillctl-token" content="([^"]+)', page).group(1)
 

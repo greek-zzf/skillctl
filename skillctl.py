@@ -20,7 +20,7 @@ Agents:  skill dirs are resolved locally (candidate paths + ~/.*/skills discover
   skillctl rm <name>  move a skill source to trash and clean up all agent symlinks
   skillctl pack <agent>  zip enabled skills for upload (chatgpt / claude-desktop)
 """
-import atexit, base64, functools, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, webbrowser, zipfile
+import atexit, base64, functools, json, os, re, secrets, shutil, socketserver, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import defaultdict
 from contextlib import contextmanager
@@ -2896,6 +2896,11 @@ class Server(ThreadingHTTPServer):
     # On Windows this option would let a second skillctl silently share the port
     allow_reuse_address = not IS_WIN
 
+    def server_bind(self):
+        # HTTPServer also looks up this machine's DNS name, which can stall startup for half a minute
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 
 def ui():
     url = f'http://127.0.0.1:{PORT}'
@@ -2925,9 +2930,9 @@ def _print_outdated(report):
 
 
 def main():
-    if IS_WIN:   # when piped, the legacy code page cannot print every character
+    if IS_WIN:   # when redirected, the legacy code page cannot print every character
         for stream in (sys.stdout, sys.stderr):
-            if stream and not stream.isatty():
+            if stream and stream.encoding.lower() != 'utf-8':   # not isatty(): NUL claims to be a terminal
                 stream.reconfigure(encoding='utf-8', errors='replace')
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'ui'
     if cmd == 'ui':
