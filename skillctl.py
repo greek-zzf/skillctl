@@ -2330,7 +2330,7 @@ BACKUP_README = """# skillctl 备份
 
 由 [skillctl](https://github.com/greek-zzf/skillctl) 自动维护，用来备份和在多台电脑之间同步 skill。
 
-请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份与恢复」页，填入这个仓库的地址。
+请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份」页，填入这个仓库的地址。
 """
 SECRET_FILE = re.compile(r'(\.env(\.(?!example$|sample$|template$).+)?|.*\.(pem|key|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519)|\.netrc|\.npmrc|credentials\.json)', re.I)
 SECRET_TEXT = re.compile(rb'gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{50}|sk-[\w-]{32}|AKIA[0-9A-Z]{16}|xox[abp]-[\w-]{20}|AIza[\w-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
@@ -2686,7 +2686,7 @@ def backup_run(choices=None, rev=None, reviewed=False):
                 return {'done': False, 'plan': _public_plan(cfg, plan)}
             gone = sum(x['what'] == 'delete' for x in plan['up'])
             if not reviewed and gone >= 3 and gone * 2 > len(plan['there']):   # e.g. the folder is not mounted
-                raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份与恢复」页同步')
+                raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份」页同步')
             here, there, log, errors = plan['here'], plan['there'], [], []
             up = [x['key'] for x in plan['up']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'here']
             down = [x['key'] for x in plan['down']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'there']
@@ -2950,6 +2950,8 @@ def parse_github_url(raw):
     text = (raw or '').strip()
     if not text:
         raise InstallError('请输入 GitHub 仓库或目录网址')
+    if re.match(r'(www\.)?github\.com/', text, re.I):   # pasted without https://
+        text = f'https://{text}'
     # git@github.com:owner/repo.git
     m = re.match(r'^git@github\.com:([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', text)
     if m:
@@ -3913,7 +3915,7 @@ def _confirm_takeover(yes):
          [f'{m["from"]}  ->  {m["to"]}' + ('（已有同名的，旧的那份进回收站）' if m['replaces'] else '') for m in plan['moves']]),
         (f'\n会清掉的 {len(plan["dead"])} 条失效快捷方式：', [f'{x["path"]}  ->  {x["target"]}' for x in plan['dead']]),
         ('\n注意：下面这些的源文件夹不见了。如果是临时移走的，请先放回去再继续：', [x['target'] for x in plan['lost']]),
-        ('\n留在原处不动，以后可以到面板的「待处理」里收进来：', [x['path'] for x in plan['stays']]),
+        ('\n留在原处不动，以后可以到面板的「种子」页收进来：', [x['path'] for x in plan['stays']]),
     ):
         if rows:
             print(title, *(f'  {r}' for r in dict.fromkeys(rows)), sep='\n')
@@ -3977,7 +3979,7 @@ def main():
             if len(sys.argv) > 2:
                 r = backup_connect(sys.argv[2])
                 if r.get('confirmUnknown'):
-                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「备份与恢复」页连接')
+                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「备份」页连接')
                 print(f'已连接 {r["url"]}')
             elif not _backup_cfg():
                 sys.exit('还没有连接备份仓库。第一次请加上地址：skillctl backup https://github.com/你的用户名/my-skills')
@@ -3985,7 +3987,7 @@ def main():
         except ValueError as e:
             sys.exit(str(e))
         if not r['done']:
-            sys.exit('这些 skill 两台电脑都改过，请到面板的「备份与恢复」页选择保留哪一份：\n  '
+            sys.exit('这些 skill 两台电脑都改过，请到面板的「备份」页选择保留哪一份：\n  '
                      + '\n  '.join(c['key'] for c in r['plan']['conflicts']))
         print('\n'.join(r['log'] + [f'✗ {e}' for e in r['errors']]) or '两边已经一致')
         sys.exit(1 if r['errors'] else 0)

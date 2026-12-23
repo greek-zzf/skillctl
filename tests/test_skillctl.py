@@ -389,6 +389,11 @@ class Cli(Base):
                 sk._move(str(src), str(TMP / 'moved'))
         self.assertEqual(sorted(p.name for p in src.iterdir()), ['SKILL.md', 'other.txt'])
 
+    def test_github_address_may_be_pasted_without_https(self):
+        for text in ('github.com/obra/superpowers', 'www.github.com/obra/superpowers/', 'https://github.com/obra/superpowers', 'obra/superpowers'):
+            with self.subTest(text):
+                self.assertEqual(sk.parse_github_url(text)['repoUrl'], 'https://github.com/obra/superpowers')
+
     @unittest.skipUnless(WIN, 'Windows launcher')
     def test_cmd_launcher(self):
         r = subprocess.run(['cmd', '/c', str(ROOT / 'skillctl.cmd'), 'ls', 'claude'], env=ENV, capture_output=True, text=True, encoding='utf-8')
@@ -893,6 +898,7 @@ class Panel(WithPanel):
         skill(STORE / 'vendor/s00', '新的')
         _, t = self.req('/api/trash')
         self.assertTrue(t['items'][0]['occupied'])
+        self.assertIn('claude', t['items'][0]['agents'], 'says where it will be switched on again')
         _, r = self.req('/api/trash/restore', {'id': t['items'][0]['id']})
         self.assertIn('说明', (STORE / 'vendor/s00/SKILL.md').read_text(encoding='utf-8'))
         self.assertEqual([x['desc'] for x in r['items']], ['新的'])   # the replaced one can be brought back too
@@ -919,6 +925,16 @@ class Panel(WithPanel):
         code, r = self.req('/api/update', {'skills': ['pdf'], 'rev': rev})
         self.assertEqual((code, r.get('updated')), (200, ['pdf']), r)
         self.assertTrue((STORE / 'vendor/gp/skills/docx/run.sh').is_file())
+        self.assertEqual([(x['id'], x['git']) for x in r['data']['rollbacks']], [('pack:gp', True)])
+        code, r = self.req('/api/update/rollback', {'id': 'pack:gp'})
+        self.assertEqual((code, r.get('data', {}).get('rollbacks')), (200, []), r)
+        self.assertFalse((STORE / 'vendor/gp/skills/docx/run.sh').exists())
+        self.assertEqual(self.req('/api/update/rollback', {'id': 'pack:gp'})[0], 400, 'only one step back')
+
+    def test_the_page_loads_nothing_from_the_internet(self):
+        page = (ROOT / 'panel.html').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'''<(?:script|link|img|iframe)[^>]+(?:src|href)=["']?(?:https?:)?//[^>]*|@import|url\(["']?https?:''', page), [])
+        self.assertEqual(page.count('__SKILLCTL_TOKEN__'), 1)
 
     def test_pack(self):
         code, r = self.req('/api/pack', {'agent': 'chatgpt'})
