@@ -628,11 +628,131 @@ class Panel(WithPanel):
         self.assertLinked(HOME / '.codex/skills/s03', STORE / 'vendor/s03')
         self.assertEqual(len(list((STORE / '_hub/trash').rglob('SKILL.md'))), 1)
 
-    def test_adopt_native_folder(self):
-        skill(HOME / '.cursor/skills/mine-only')
-        code, r = self.req('/api/doctor/fix', {'action': 'adopt', 'agentId': 'cursor', 'name': 'mine-only'})
+    def loose(self):
+        code, r = self.req('/api/adopt')
         self.assertEqual(code, 200, r)
-        self.assertLinked(HOME / '.cursor/skills/mine-only', STORE / 'vendor/mine-only')
+        return {g['name']: g for g in r['groups']}
+
+    def adopt(self, **to):
+        """to: name='mine' | 'vendor' | 'builtin', or (that, index of the version to keep)."""
+        found = self.loose()
+        rows = [(n, *(x if isinstance(x, tuple) else (x, 0))) for n, x in to.items()]
+        return self.req('/api/adopt', {'items': [{'name': n, 'to': k, 'version': found[n]['versions'][i]['id']} for n, k, i in rows]})
+
+    def trashed(self):
+        return sorted(x['path'] for x in self.req('/api/trash')[1]['items'])
+
+    def test_adopt_many_at_once(self):
+        for a in ('.claude', '.cursor'):
+            skill(HOME / a / 'skills/own')                 # the same in two tools
+        skill(HOME / '.codex/skills/from-web')
+        skill(HOME / '.codex/skills/later')
+        lock = HOME / '.agents/.skill-lock.json'
+        lock.parent.mkdir(exist_ok=True)
+        lock.write_text(json.dumps({'version': 3, 'skills': {'from-web': {'source': 'a/b'}}}), encoding='utf-8')
+        g = self.loose()
+        self.assertEqual({n: (x['to'], len(x['versions']), x['unsure']) for n, x in g.items()},
+                         {'own': ('mine', 1, False), 'from-web': ('vendor', 1, False), 'later': ('mine', 1, False)})
+        code, r = self.adopt(**{'own': 'mine', 'from-web': 'vendor'})
+        self.assertEqual((code, r['done'], r['errors']), (200, 2, []), r)
+        for a in ('.claude', '.cursor'):
+            self.assertLinked(HOME / a / 'skills/own', STORE / 'mine/own')
+        self.assertLinked(HOME / '.codex/skills/from-web', STORE / 'vendor/from-web')
+        self.assertFalse(sk._is_link(str(HOME / '.codex/skills/later')), 'what was not picked stays')
+        self.assertEqual(self.trashed(), ['~/.cursor/skills/own'])
+
+    def test_adopt_asks_which_version_and_keeps_the_other_in_the_trash(self):
+        skill(HOME / '.claude/skills/dup', 'A'); skill(HOME / '.codex/skills/dup', 'B')
+        g = self.loose()['dup']
+        self.assertEqual([[w['agent'] for w in v['where']] for v in g['versions']], [['claude'], ['codex']])
+        code, d = self.req('/api/adopt/diff', {'name': 'dup', 'a': g['versions'][0]['id'], 'b': g['versions'][1]['id']})
+        self.assertEqual(code, 200, d)
+        self.assertIn(['-', 'description: A'], d['files'][0]['lines'])
+        self.assertIn(['+', 'description: B'], d['files'][0]['lines'])
+        self.assertEqual(self.req('/api/adopt', {'items': [{'name': 'dup', 'to': 'mine', 'version': ''}]})[0], 400)
+        (HOME / '.codex/skills/dup/new.txt').write_text('x')
+        self.assertEqual(self.req('/api/adopt', {'items': [{'name': 'dup', 'to': 'mine', 'version': g['versions'][1]['id']}]})[0], 400,
+                         'only what was shown may be taken')
+        code, r = self.adopt(dup=('mine', 1))
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertIn('B', (STORE / 'mine/dup/SKILL.md').read_text(encoding='utf-8'))
+        for a in ('.claude', '.codex'):
+            self.assertLinked(HOME / a / 'skills/dup', STORE / 'mine/dup')
+        self.assertEqual(self.trashed(), ['~/.claude/skills/dup'])
+
+    def test_adopt_next_to_an_open_source_skill_leaves_the_original_alone(self):
+        skill(HOME / '.codex/skills/deep', '改过的')         # vendor/pack has one of the same name
+        self.assertEqual([v['inStore'] for v in self.loose()['deep']['versions']], [True, False])
+        code, r = self.adopt(deep=('vendor', 1))
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertIn('改过的', (STORE / 'mine/deep/SKILL.md').read_text(encoding='utf-8'))
+        self.assertIn('说明', (STORE / 'vendor/pack/skills/deep/SKILL.md').read_text(encoding='utf-8'))
+        self.assertLinked(HOME / '.codex/skills/deep', STORE / 'mine/deep')
+        self.assertEqual(self.trashed(), [])
+
+    def test_adopt_keeping_the_store_version_or_replacing_an_own_one(self):
+        skill(STORE / 'mine/note', '库里的')
+        skill(HOME / '.codex/skills/note', '外面的')
+        self.assertEqual(self.adopt(note=('mine', 0))[1]['errors'], [])
+        self.assertLinked(HOME / '.codex/skills/note', STORE / 'mine/note')
+        self.assertEqual(self.trashed(), ['~/.codex/skills/note'])
+        skill(HOME / '.cursor/skills/note', '更新的')
+        self.assertEqual(self.adopt(note=('mine', 1))[1]['errors'], [])
+        self.assertIn('更新的', (STORE / 'mine/note/SKILL.md').read_text(encoding='utf-8'))
+        self.assertEqual(self.trashed(), ['~/.codex/skills/note', '~/skill-sources/mine/note'])
+
+    def test_adopt_points_out_skills_that_use_their_neighbours(self):
+        (HOME / '.claude/skills/_shared').mkdir()
+        for n, body in (('uses', '先读 ../_shared/rules.md'), ('deeper', ''), ('gone', '见 ../nothing/x.md'), ('inside', '见 scripts/../notes.md')):
+            f = skill(HOME / '.claude/skills' / n) / 'SKILL.md'
+            f.write_text(f.read_text(encoding='utf-8') + body, encoding='utf-8')
+        ref = HOME / '.claude/skills/deeper/docs/a.md'
+        ref.parent.mkdir()
+        ref.write_text('见 ../../_shared/x.md', encoding='utf-8')
+        self.assertEqual({n: g['needs'] for n, g in self.loose().items()},
+                         {'uses': ['_shared'], 'deeper': ['_shared'], 'gone': [], 'inside': []})
+
+    def test_adopt_one_failure_does_not_stop_the_others(self):
+        (STORE / 'mine/bad/notes').mkdir(parents=True)      # a folder of that name that is no skill
+        skill(HOME / '.claude/skills/bad'); skill(HOME / '.claude/skills/good')
+        code, r = self.adopt(bad='mine', good='mine')
+        self.assertEqual((code, r['done'], len(r['errors'])), (200, 1, 1), r)
+        self.assertLinked(HOME / '.claude/skills/good', STORE / 'mine/good')
+        self.assertTrue((HOME / '.claude/skills/bad/SKILL.md').is_file())
+        self.assertTrue((STORE / 'mine/bad/notes').is_dir())
+
+    def test_builtin_skills_are_left_alone(self):
+        for n in ('s03', 'tool-own', 'codex-primary-runtime'):
+            skill(HOME / '.codex/skills' / n)
+        for n in ('s03', 'tool-own'):
+            self.assertEqual(self.req('/api/doctor/fix', {'action': 'mark_builtin', 'agentId': 'codex', 'name': n})[0], 200)
+        d = self.req('/api/doctor')[1]
+        self.assertEqual([(x['name'], x['known']) for x in d['builtinItems']],
+                         [('codex-primary-runtime', True), ('s03', False), ('tool-own', False)])
+        self.assertEqual(([i for i in d['issues'] if i.get('agentId') == 'codex'], self.loose()), ([], {}))
+        self.assertEqual(self.apply('codex', 's03')[0], 400)
+        for body in ({'action': 'trash_entry'}, {'action': 'use_catalog'}):
+            self.assertEqual(self.req('/api/doctor/fix', {**body, 'agentId': 'codex', 'name': 's03'})[0], 400)
+        self.req('/api/sync', {})
+        self.assertFalse(sk._is_link(str(HOME / '.codex/skills/s03')))
+        self.assertEqual(self.apply('cursor', 's03')[0], 200, 'other tools can still use ours')
+        self.req('/api/doctor/fix', {'action': 'unmark_builtin', 'agentId': 'codex', 'name': 'tool-own'})
+        self.assertEqual(list(self.loose()), ['tool-own'])
+
+    def test_builtin_can_be_marked_from_the_list(self):
+        skill(HOME / '.claude/skills/tool-own'); skill(HOME / '.codex/skills/tool-own', '另一份')
+        code, r = self.adopt(**{'tool-own': 'builtin'})
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertEqual({a['id']: a['builtin'] for a in r['data']['agents'] if a['builtin']}, {'claude': ['tool-own'], 'codex': ['tool-own']})
+        self.assertEqual(self.trashed(), [])
+
+    def test_builtin_skills_that_hermes_lists_are_recognised(self):
+        root = HOME / '.hermes/skills'
+        skill(root / 'apple/notes'); skill(root / 'mine-too/idea'); skill(root / 'own')
+        (root / '.bundled_manifest').write_text('notes:0123abcd\n', encoding='utf-8')
+        d = self.req('/api/doctor')[1]
+        self.assertEqual([(x['agentId'], x['name'], x['known']) for x in d['builtinItems']], [('hermes', 'apple', True)])
+        self.assertEqual({n: g['unsure'] for n, g in self.loose().items()}, {'own': True})
 
     def test_external_link_is_not_ours(self):
         other = skill(TMP / f'elsewhere-{time.time_ns()}')

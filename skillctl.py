@@ -196,8 +196,9 @@ AGENT_DISCOVER_SKIP_SUBSTR = (
     '/bundled/', '/builtin/', 'backup', 'vendor_imports',
     'skills-cursor', '/extensions/',
 )
-IGNORE = {'codex-primary-runtime'}
-NATIVE_ALLOWED = set()                   # per-agent native dirs to leave untouched
+# Skills that a tool ships in the same folder as the user's own. Most tools keep theirs elsewhere (Codex in
+# skills/.system, Cursor in skills-cursor, others inside the program), so there is little to list here.
+BUILTIN = {'codex': {'codex-primary-runtime'}}
 
 
 def _points_into_store(path):
@@ -514,20 +515,41 @@ def in_store(p):
     return any(_is_under(rp, root) or _is_under(rp, os.path.realpath(root)) for root in (STORE, STAGING))
 
 
+def _builtin(agent, d):
+    """The tool's own skills in its folder: {name: True if we know it, False if the user marked it}."""
+    out = dict.fromkeys((_read_json_safe(STATE).get('builtin') or {}).get(agent) or [], False)
+    out.update(dict.fromkeys(BUILTIN.get(agent, ()), True))
+    try:
+        with open(f'{d}/.bundled_manifest', encoding='utf-8-sig', errors='ignore') as f:   # Hermes: "name:hash" lines
+            shipped = {line.split(':', 1)[0].strip() for line in f} - {''}
+    except OSError:
+        return out
+    for n in os.listdir(d):   # Hermes sorts skills into category folders: one with a shipped skill is Hermes' own
+        for cur, _, files in os.walk(f'{d}/{n}'):
+            if 'SKILL.md' in files and {os.path.basename(cur), frontmatter(f'{cur}/SKILL.md').get('name')} & shipped:
+                out[n] = True
+                break
+    return out
+
+
 def scan(agent):
-    """{name: 'linked' | 'native' | 'external' | 'broken'} for an agent dir"""
+    """{name: 'linked' | 'native' | 'external' | 'broken' | 'builtin'} for an agent dir"""
     d = get_agents()[agent][1]
     out = {}
     if not d or not os.path.isdir(d):
         return out
+    builtin = _builtin(agent, d)
     for n in os.listdir(d):
         p = f'{d}/{n}'
-        if n.startswith('.') or n in IGNORE:
+        if n.startswith('.'):
             continue
         if _is_link(p):
-            out[n] = 'broken' if not os.path.exists(p) else ('linked' if in_store(p) else 'external')
+            kind = 'broken' if not os.path.exists(p) else ('linked' if in_store(p) else 'external')
         elif os.path.isdir(p):
-            out[n] = 'native'
+            kind = 'native'
+        else:
+            continue
+        out[n] = 'builtin' if builtin.get(n) or (n in builtin and kind in ('native', 'external')) else kind
     return out
 
 
@@ -850,7 +872,7 @@ def _frontmatter_version(skill_md):
 
 def _skill_dir_snapshot(root):
     """Return (items_map, meta_dict) for a skill directory, ignoring macOS/Python noise."""
-    skip = {'.DS_Store', '__pycache__'}
+    skip = {'.DS_Store', '__pycache__', '.git'}
     items = {}
     file_count = 0
     total_bytes = 0
@@ -975,10 +997,16 @@ def _is_under(path, root):
     return np == nr or np.startswith(nr + os.sep)
 
 
+def _refuse_builtin(agent, name):
+    if scan(agent).get(name) == 'builtin':
+        raise ValueError(f'{name} 是 {get_agents()[agent][0]} 内置的，不归 skillctl 管')
+
+
 def _replace_with_store_link(s, agent_id, name, cat, log):
     _, d = get_agents()[agent_id]
     if not d:
         return False
+    _refuse_builtin(agent_id, name)
     p = os.path.join(d, name)
     if _is_link(p):
         if os.path.exists(p) and os.path.realpath(p) == os.path.realpath(cat[name]['path']):
@@ -1073,7 +1101,7 @@ def doctor_report():
                     path=f'{d}/{n}' if d else None,
                     hint='仓库中存在同名 skill，可重建软链或移除死链' if in_cat else '目标已不存在，可移除该死链',
                     key=key, agentId=a, inCatalog=in_cat))
-            elif kind == 'native' and n not in NATIVE_ALLOWED:
+            elif kind == 'native':
                 p = f'{d}/{n}' if d else ''
                 in_cat = n in cat
                 has_skill_md = bool(p and os.path.isfile(os.path.join(p, 'SKILL.md')))
@@ -1092,15 +1120,9 @@ def doctor_report():
                 if in_cat and same_as_cat:
                     hint = '与仓库版本完全一致；改为软链后原目录会备份至回收站，内容/版本不变'
                 elif in_cat:
-                    rel = _mtime_relation(local_meta, cat_meta)
-                    if rel == 'local_newer':
-                        hint = '本地文件时间较新：「收编覆盖」会用本地更新仓库（旧版备份至回收站）；「改用仓库版」会回退到较早版本'
-                    elif rel == 'repo_newer':
-                        hint = '仓库文件时间较新：「改用仓库版」会切换为仓库较新版（本地备份至回收站）；「收编覆盖」会用较早版本覆盖仓库'
-                    else:
-                        hint = '内容不同且时间相近：操作前请核对下方对比（被替换方会备份至回收站）'
+                    hint = '和 ~/skill-sources 里的同名 skill 内容不同；对比后选一份保留，另一份会备份至回收站'
                 elif has_skill_md:
-                    hint = '仓库未收录：收编到 vendor/ 会将目录移入仓库并改为软链，内容/版本不变'
+                    hint = '还没收进 ~/skill-sources；收进去后原处留一条软链，内容不变'
                 else:
                     hint = '真实目录且缺少 SKILL.md，可移入回收站或忽略'
                 all_issues.append(_issue(
@@ -1194,6 +1216,12 @@ def doctor_report():
                 'ignored': True, 'stale': True,
             })
 
+    builtin_items = []
+    for a, (label, d) in get_agents().items():
+        known = _builtin(a, d) if d else {}
+        builtin_items += [{'kind': 'builtin', 'agentId': a, 'scope': label, 'name': n, 'path': _tilde(f'{d}/{n}'), 'known': known.get(n, False)}
+                          for n, kind in sorted(scan(a).items()) if kind == 'builtin']
+
     counts = defaultdict(int)
     for it in issues:
         counts[it['kind']] += 1
@@ -1204,6 +1232,7 @@ def doctor_report():
         'issues': issues,
         'ignoredCount': len(ignored_items),
         'ignoredItems': ignored_items,
+        'builtinItems': builtin_items,
     }
 
 
@@ -1326,6 +1355,7 @@ def fix_doctor_issue(body):
         if a not in agents or not agents[a][1]:
             raise ValueError('无效的工具')
         p = os.path.join(agents[a][1], n)
+        _refuse_builtin(a, n)
         if not (_is_link(p) and not in_store(p)):
             raise ValueError('目标不是外部软链')
         os.unlink(p)
@@ -1348,6 +1378,7 @@ def fix_doctor_issue(body):
             if a not in agents or not agents[a][1]:
                 raise ValueError('无效的工具')
             p = os.path.join(agents[a][1], n)
+            _refuse_builtin(a, n)
             if not (os.path.isdir(p) and not _is_link(p)):
                 raise ValueError('目标不是真实目录')
             dst = trash(p)
@@ -1390,53 +1421,21 @@ def fix_doctor_issue(body):
             needs_sync = True
             message = f'已将 {changed} 处 {n} 改为仓库软链'
 
-    elif action == 'adopt':
+    elif action in ('mark_builtin', 'unmark_builtin'):
         a, n = body.get('agentId') or '', body.get('name') or ''
-        origin = body.get('origin') or 'vendor'
-        overwrite = bool(body.get('overwrite'))
-        same_name_all = bool(body.get('sameNameAll'))
-        if origin not in ('vendor', 'mine'):
-            raise ValueError('origin 必须是 vendor 或 mine')
         if a not in agents or not agents[a][1] or not _safe_entry_name(n):
             raise ValueError('无效的工具或 skill 名称')
-        src = os.path.join(agents[a][1], n)
-        if not (os.path.isdir(src) and not _is_link(src)):
-            raise ValueError('源路径不是真实目录')
-        if not os.path.isfile(os.path.join(src, 'SKILL.md')):
-            raise ValueError('目录内缺少 SKILL.md，无法收编')
-
-        if n in cat:
-            if not overwrite:
-                raise ValueError(f'仓库已存在 {n}，请确认是否覆盖')
-            dst = cat[n]['path']
-            bak = trash(dst)
-            log.append(f'仓库旧版已备份至 {_tilde(bak)}')
-        elif origin == 'mine':
-            dst = os.path.join(MINE, n)
+        marked = set(s.setdefault('builtin', {}).get(a) or [])
+        if action == 'mark_builtin':
+            if scan(a).get(n) not in ('native', 'external', 'builtin'):
+                raise ValueError(f'{agents[a][0]} 的文件夹里没有单独的 {n}')
+            marked.add(n)
+            message = f'已把 {n} 标为 {agents[a][0]} 内置'
         else:
-            existing_vendor = {}
-            _scan_root(existing_vendor, VENDOR, 'vendor', '开源 · 独立', '', [])
-            dst = _vendor_dst(n, lock_sources(), existing_vendor)
-
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        _move(src, dst)
-        log.append(f'已收编 {n} -> {_tilde(dst)}')
-
-        cat = catalog()
-        enabled = s['agents'].setdefault(a, [])
-        if n not in enabled:
-            enabled.append(n)
-        changed = 1
-        if same_name_all:
-            for other in agents:
-                if other == a:
-                    continue
-                kind = scan(other).get(n)
-                if kind in ('native', 'external') and _issue_key(kind, other, n) not in ignored_set:
-                    if _replace_with_store_link(s, other, n, cat, log):
-                        changed += 1
-        needs_sync = True
-        message = f'已收编 {n} 并同步 {changed} 处软链'
+            marked.discard(n)
+            message = f'已取消标记 {n}'
+        s['builtin'][a] = sorted(marked)
+        save_state(s)
 
     elif action == 'resolve_conflict':
         origin = body.get('origin') or ''
@@ -1481,6 +1480,152 @@ def fix_doctor_issue(body):
         'data': api_data(),
         'doctor': doctor_report(),
     }
+
+
+def _loose(names=None):
+    """Skills lying in the tools' own folders: one entry per name, with every different version of it.
+
+    A version is identified by its content, so whoever picks one gets exactly what was shown.
+    """
+    cat, locks, ignored, found = catalog(), lock_sources(), _ignored_set(), {}
+    for a, (label, d) in get_agents().items():
+        if not d or _same_dir(d, STAGING):
+            continue
+        for n, kind in scan(a).items():
+            if (kind == 'native' and (names is None or n in names) and os.path.isfile(f'{d}/{n}/SKILL.md')
+                    and _issue_key('native', a, n) not in ignored):
+                found.setdefault(n, []).append({'agent': a, 'label': label, 'path': f'{d}/{n}'})
+    known_tools, out = {spec[0] for spec in AGENT_SPECS}, []
+    for n, places in sorted(found.items()):
+        versions = {}
+        for place in ([{'path': cat[n]['path']}] if n in cat else []) + places:
+            items, meta = _skill_dir_snapshot(place['path'])
+            if items is None:   # not readable: leave the whole skill alone
+                versions = {}
+                break
+            h = hashlib.sha256()
+            for rel, (kind, data) in sorted(items.items()):
+                data = data if isinstance(data, bytes) else (data or '').encode()
+                h.update(f'{kind}\0{_fwd(rel)}\0{len(data)}\0'.encode() + data)
+            v = versions.setdefault(h.hexdigest()[:20], {'inStore': False, 'where': [], 'meta': meta, 'items': items})
+            if 'agent' in place:
+                v['where'].append(place)
+            else:
+                v['inStore'] = True
+        if versions:
+            cloned = any(os.path.exists(f'{x["path"]}/.git') and _git_origin(x['path']) for x in places)
+            out.append({'name': n, 'desc': frontmatter(f'{places[0]["path"]}/SKILL.md').get('description', ''),
+                        'to': 'vendor' if n in locks or cloned else 'mine', 'store': cat[n]['origin'] if n in cat else None,
+                        # a tool we only discovered may ship skills of its own: let the user look first
+                        'unsure': all(x['agent'] not in known_tools for x in places), 'versions': versions,
+                        'needs': sorted({x for v in versions.values() for w in v['where'] for x in _neighbours(w['path'], v['items'])})})
+    return out
+
+
+def _neighbours(path, items):
+    """Things next to a skill that it refers to with ../ : they would be out of reach after a move."""
+    names = set()
+    for rel, (kind, data) in items.items():
+        at = os.path.dirname(rel)
+        if kind == 'link' and not os.path.isabs(data):
+            refs = [data]
+        elif kind == 'file' and rel.lower().endswith('.md'):
+            refs = re.findall(r'(?:\.\./)+[\w.-]+', data.decode('utf-8', 'replace'))
+        else:
+            continue
+        for ref in refs:
+            parts = _fwd(os.path.normpath(os.path.join(at, ref))).split('/')
+            if parts[0] == '..' and len(parts) > 1 and parts[1] != '..' and os.path.exists(f'{os.path.dirname(path)}/{parts[1]}'):
+                names.add(parts[1])
+    return sorted(names - {os.path.basename(path)})
+
+
+def adopt_plan():
+    return [{**g, 'versions': [{'id': i, 'inStore': v['inStore'], 'meta': v['meta'],
+                                'where': [{**x, 'path': _tilde(x['path'])} for x in v['where']]}
+                               for i, v in g['versions'].items()]} for g in _loose()]
+
+
+STALE = '{} 的内容刚刚变了，请重新打开清单看一下'
+
+
+def adopt_diff(name, a, b):
+    """What differs between two versions of a skill, in the same form as the preview of an update."""
+    g = next(iter(_loose({name})), None)
+    if not g or a not in g['versions'] or b not in g['versions']:
+        raise ValueError(STALE.format(name))
+    old, new = g['versions'][a]['items'], g['versions'][b]['items']
+    pick = lambda items, k: items[k][1] if k in items and items[k][0] == 'file' else None
+    changed = sorted(k for k in set(old) | set(new) if pick(old, k) != pick(new, k))
+    return {'files': [_file_change(_fwd(k), pick(old, k), pick(new, k)) for k in changed[:DIFF_MAX_FILES]],
+            'more': max(0, len(changed) - DIFF_MAX_FILES)}
+
+
+@locked
+def adopt(rows):
+    """Take loose skills into the store: [{name, version, to: 'mine' | 'vendor' | 'builtin'}].
+
+    Everything is checked first. After that one that fails (e.g. in use on Windows) does not stop the others.
+    """
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('没有选中任何 skill')
+    names = {r.get('name') for r in rows if isinstance(r, dict)}
+    found = {g['name']: g for g in _loose(names)}
+    for r in rows:
+        name = r.get('name') if isinstance(r, dict) else None
+        if name not in found or (r.get('to') != 'builtin' and r.get('version') not in found[name]['versions']):
+            raise ValueError(STALE.format(name or '清单'))
+        if r.get('to') not in ('mine', 'vendor', 'builtin'):
+            raise ValueError('请选择归到自建、开源还是内置')
+    s, log, errors, done = load_state(), [], [], 0
+    for name, r in {r['name']: r for r in rows}.items():
+        g = found[name]
+        places = [x for v in g['versions'].values() for x in v['where']]
+        try:
+            if r['to'] == 'builtin':
+                for x in places:
+                    mine = s.setdefault('builtin', {}).setdefault(x['agent'], [])
+                    mine += [name] if name not in mine else []
+                log.append(f'标为内置 {name}')
+            else:
+                _adopt_one(s, name, g, g['versions'][r['version']], r['to'], places, log)
+            done += 1
+        except (OSError, ValueError) as e:
+            errors.append(f'{name}：{e}')
+    log += sync(s)
+    return {'log': log, 'errors': errors, 'done': done}
+
+
+def _adopt_one(s, name, g, version, to, places, log):
+    """Keep one version in the store. Every other copy goes to the trash, and links take their place."""
+    rest = places
+    if not version['inStore']:
+        src, own, bak = version['where'][0], g['store'] == 'mine', None
+        if own:
+            dst = catalog()[name]['path']
+        elif to == 'mine' or g['store']:   # a changed open-source skill is kept next to the original, like a fork
+            dst = f'{MINE}/{name}'
+        else:
+            existing_vendor = {}
+            _scan_root(existing_vendor, VENDOR, 'vendor', '开源 · 独立', '', [])
+            dst = _vendor_dst(name, lock_sources(), existing_vendor)
+        if own:
+            bak = trash(dst)
+        elif os.path.lexists(dst):
+            raise ValueError(f'{_tilde(dst)} 已经有别的内容')
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        try:
+            _move(src['path'], dst)
+        except (OSError, ValueError):
+            if bak:
+                _move(bak, dst)
+            raise
+        log.append(f'收进 {_tilde(dst)}')
+        s['agents'].setdefault(src['agent'], []).append(name)
+        rest = [x for x in places if x is not src]
+    for x in rest:
+        trash(x['path'])
+        s['agents'].setdefault(x['agent'], []).append(name)
 
 
 def doctor():
@@ -3359,6 +3504,7 @@ def api_data(update_info=None):
         agents.append({'id': a, 'label': label, 'dir': _tilde(d) if d else None,
                        'enabled': [n for n in s['agents'].get(a, []) if n in cat],
                        'native': sorted(n for n, k in sc.items() if k in ('native', 'external')),
+                       'builtin': sorted(n for n, k in sc.items() if k == 'builtin'),
                        'plugins': _scan_agent_plugins(a)})
     skills = []
     for n, v in cat.items():
@@ -3419,6 +3565,8 @@ def apply_changes(changes):
             raise ValueError(f'找不到 skill: {n}')
         if a not in scans:
             scans[a] = scan(a)
+        if on and scans[a].get(n) == 'builtin':
+            raise ValueError(f'{agents[a][0]} 已经内置了同名的 {n}，不能再开启')
         if on and scans[a].get(n) in ('native', 'external'):
             blocked.append(f'{agents[a][0]} / {n}')
     if blocked:
@@ -3491,6 +3639,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {'items': trash_items()})
         elif self.path == '/api/doctor':
             self.send(200, doctor_report())
+        elif self.path == '/api/adopt':
+            self.send(200, {'groups': adopt_plan()})
         else:
             self.send(404, {'error': 'not found'})
 
@@ -3603,6 +3753,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path in ('/api/sync', '/api/takeover'):   # the latter only if it was confirmed twice
                 log = sync()
                 self.send(200, {'log': log, 'data': api_data(), 'doctor': doctor_report()})
+            elif path == '/api/adopt/diff':  # {name, a, b}: two versions of one skill
+                self.send(200, adopt_diff(body.get('name'), body.get('a'), body.get('b')))
+            elif path == '/api/adopt':  # {items: [{name, version, to}]}
+                res = adopt(body.get('items'))
+                self.send(200, {**res, 'data': api_data(), 'doctor': doctor_report()})
             elif path == '/api/doctor/fix':
                 self.send(200, fix_doctor_issue(body))
             else:
