@@ -15,6 +15,7 @@ Shared:  ~/.agents/skills is read directly by Codex, Cursor and others, so it ge
   skillctl sync       ingest new installs into vendor/, then rebuild every agent's symlinks
   skillctl outdated   detect updates / upstream removals for vendor skills
   skillctl update [names...]  update outdated + delete upstream-removed, then sync
+  skillctl rollback [name]    go back to the version before its last update (no name: list them)
   skillctl doctor     report problems
   skillctl ls [agent] list enabled skills
   skillctl fork <name>  copy a vendor/ skill into mine/ for customization
@@ -596,14 +597,16 @@ def trash_items():
         m = re.fullmatch(r'(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d(?:-\d+)?', stamp)
         if not m or not os.path.isdir(f'{TRASH}/{stamp}'):
             continue
+        note = _read_json_safe(f'{TRASH}/{stamp}/{TRASH_NOTE}')
         for root in _trash_roots(f'{TRASH}/{stamp}'):
             rel = root[len(f'{TRASH}/{stamp}/'):]
             if not rel:
                 continue
             files, size = _dir_stats(root)
-            md = f'{root}/SKILL.md'
+            md, name = f'{root}/SKILL.md', os.path.basename(root)
             items.append({
-                'id': f'{stamp}/{rel}', 'name': os.path.basename(root), 'path': f'~/{rel}',
+                'id': f'{stamp}/{rel}', 'name': name, 'path': f'~/{rel}',
+                'agents': [a for a, names in (note.get('agents') or {}).items() if name in names],
                 'at': '{}-{}-{} {}:{}'.format(*m.groups()), 'files': files, 'bytes': size,
                 'desc': frontmatter(md).get('description', '') if os.path.isfile(md) else '',
                 'isSkill': os.path.isfile(md), 'occupied': os.path.lexists(f'{H}/{rel}'),
@@ -2040,8 +2043,10 @@ def update_skills(names=None, check_first=True, rev=None):
 
 @locked   # the slow remote check above stays outside; a half-pulled pack must not be synced
 def _perform_updates(log, report, targets, to_remove, rev=None):
-    removed_done, before = [], set(catalog())
-    save_state(load_state())   # settle the switches before `npx skills` puts folders into ~/.agents/skills
+    before, removed_done, came_from = catalog(), [], {}
+    settled = load_state()
+    save_state(settled)   # settle the switches before `npx skills` puts folders into ~/.agents/skills
+    switches = {a: list(on) for a, on in settled['agents'].items()}
     # Upstream-removed: delete local copies + agent links (+ lock entries)
     lock_removed = sorted({x['name'] for x in to_remove if x.get('via') == 'lock'})
     git_removed = [x for x in to_remove if x.get('via') == 'git']
@@ -2071,6 +2076,11 @@ def _perform_updates(log, report, targets, to_remove, rev=None):
             log.append(f'✗ 名称含特殊字符，请手动更新: {", ".join(odd)}')
             lock_names = [n for n in lock_names if n not in odd]
     if lock_names:
+        tracked = load_lock()
+        for n in lock_names:
+            if n in before:
+                _rmtree(f'{PREVIOUS}/{n}.new')
+                shutil.copytree(before[n]['path'], f'{PREVIOUS}/{n}.new', symlinks=True)
         log.append(f'通过 npx skills update 更新 {len(lock_names)} 个…')
         # npx is a .cmd file on Windows: it needs the full name
         cmd = [shutil.which('npx') or 'npx', '--yes', 'skills', 'update', *lock_names, '-g', '-y']
@@ -2101,10 +2111,15 @@ def _perform_updates(log, report, targets, to_remove, rev=None):
         if rev and upstream != rev:
             raise ValueError('上游刚刚又有了新的提交，请重新查看改动')
         log.append(f'更新 {pack}…')
+        old = _git(pack_dir, 'rev-parse', 'HEAD').stdout.strip()
         try:
             r = _git(pack_dir, 'merge', '--ff-only', upstream or '@{u}', timeout=120)
             if r.returncode == 0:
                 updated.extend(skill_names)
+                new = _git(pack_dir, 'rev-parse', 'HEAD').stdout.strip()
+                if old and old != new:
+                    _git(pack_dir, 'update-ref', KEEP_REF, old)   # so that git never cleans it up
+                    came_from[f'pack:{pack}'] = {'from': old, 'to': new, 'names': sorted(set(skill_names))}
                 detail = (r.stdout or r.stderr or 'ok').strip().splitlines()
                 log.append(f'✓ {pack}: ' + (detail[-1] if detail else '已更新'))
             else:
@@ -2123,7 +2138,27 @@ def _perform_updates(log, report, targets, to_remove, rev=None):
             if x['name'] not in catalog():
                 removed_done.append(x['name'])
 
-    sync_log = sync(_forget(load_state(), before - set(catalog())))   # e.g. renamed or removed upstream
+    gone = set(before) - set(catalog())   # e.g. renamed or removed upstream
+    sync_log = sync(_forget(load_state(), gone))
+    for n in lock_names:   # only now has sync() moved the new folders into vendor/
+        copy = f'{PREVIOUS}/{n}.new'
+        if not os.path.isdir(copy):
+            continue
+        now = catalog().get(n)
+        if now and _skill_dir_snapshot(copy)[0] != _skill_dir_snapshot(now['path'])[0]:
+            _rmtree(f'{PREVIOUS}/{n}')
+            _move(copy, f'{PREVIOUS}/{n}')
+            came_from[f'one:{n}'] = {'names': [n], 'lock': tracked.get(n)}
+        else:
+            _rmtree(copy)
+    if came_from:
+        s = load_state()
+        for unit, was in came_from.items():
+            lost = {n for n in gone if unit == f'pack:{before[n]["pack"]}'}
+            s.setdefault('previous', {})[unit] = {
+                **was, 'at': time.strftime('%Y-%m-%d %H:%M'),
+                'agents': {a: sorted(lost & set(on)) for a, on in switches.items() if lost & set(on)}}
+        save_state(s)
     if sync_log:
         log.append('--- sync ---')
         log.extend(sync_log)
@@ -2136,6 +2171,62 @@ def _perform_updates(log, report, targets, to_remove, rev=None):
         'updated': sorted(set(updated) - set(removed_done)),
         'removed': sorted(set(removed_done)),
     }
+
+
+# ---------------------------------------------------------------- back to the version before an update
+# One step back per update. A git pack remembers its old commit; a single skill keeps a copy of its old folder.
+PREVIOUS = f'{HUB}/previous'
+KEEP_REF = 'refs/skillctl/previous'
+
+
+def rollbacks(cat=None):
+    """What can still go back: [{id, title, names, at, git}], newest first."""
+    cat, out = cat or catalog(), []
+    for unit, e in (load_state().get('previous') or {}).items():
+        kind, name = unit.split(':', 1)
+        if kind == 'pack':
+            d = f'{VENDOR}/{name}'
+            ok = os.path.isdir(f'{d}/.git') and _git(d, 'rev-parse', 'HEAD').stdout.strip() == e['to']
+        else:   # not once it was deleted, or forked into mine/
+            ok = cat.get(name, {}).get('origin') == 'vendor' and os.path.isdir(f'{PREVIOUS}/{name}')
+        if ok:
+            out.append({'id': unit, 'title': name, 'names': e['names'], 'at': e['at'], 'git': kind == 'pack'})
+    return sorted(out, key=lambda x: x['at'], reverse=True)
+
+
+@locked
+def roll_back(unit):
+    """Undo the last update of one pack or one skill, switches included. Your own edits are never overwritten."""
+    if unit not in {x['id'] for x in rollbacks()}:
+        raise ValueError('没有可以换回的旧版，可能之后又更新或改动过')
+    s, cat, name = load_state(), catalog(), unit.split(':', 1)[1]
+    e = s['previous'].pop(unit)
+    if unit.startswith('pack:'):
+        d = f'{VENDOR}/{name}'
+        if _git(d, 'reset', '--keep', e['from']).returncode != 0:
+            raise ValueError(f'{name} 里有你改过的文件，换回旧版会盖掉它们。想保留的请先 Fork 到 mine/，再把改动撤销')
+        _git(d, 'update-ref', '-d', KEEP_REF)
+        for a, was_on in e['agents'].items():
+            s['agents'][a] = s['agents'].get(a, []) + was_on
+        there = _git_remote_skill_names(d) or set()
+        rows = [(n, 'outdated' if n in there else 'removed', 'git') for n in _vendor_git_packs().get(d, [])]
+        detail = f'{e["from"][:12]} → {e["to"][:12]}'
+    else:
+        dst, now = cat[name]['path'], load_lock().get(name)
+        _trash_note(trash(dst), {}, {name: now} if now else {})
+        _move(f'{PREVIOUS}/{name}', dst)
+        rows, detail = [(name, 'outdated', 'lock')], ''
+        if e.get('lock'):
+            _merge_lock({name: e['lock']})
+            detail = f'{(e["lock"].get("skillFolderHash") or "")[:12]} → {((now or {}).get("skillFolderHash") or "")[:12]}'
+    log = [f'{name} 已换回更新前的版本'] + sync(s)
+    cat = catalog()
+    items = [{'name': n, 'status': st, 'via': via, 'detail': '上游仓库已删除该 skill' if st == 'removed' else detail,
+              'source': cat[n]['source'], 'pack': cat[n]['pack'], 'origin': 'vendor'}
+             for n, st, via in rows if cat.get(n, {}).get('origin') == 'vendor']
+    save_update_report({'checked_at': time.strftime('%Y-%m-%d %H:%M:%S'), 'items': items,
+                        'counts': _update_counts(items)}, [n for n, _, _ in rows])
+    return log
 
 
 # ---------------------------------------------------------------- what an update would change
@@ -3514,7 +3605,7 @@ def api_data(update_info=None):
             'pack': v['pack'], 'path': _tilde(v['path']),
             'repoUrl': repo or None,
         })
-    data = {'agents': agents, 'skills': skills}
+    data = {'agents': agents, 'skills': skills, 'rollbacks': rollbacks(cat)}
     updates = update_info if update_info is not None else s.get('updates')
     if updates:
         data['updates'] = _live_updates(updates, cat)
@@ -3715,6 +3806,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'log': result['log'], 'updated': result.get('updated', []),
                                 'removed': result.get('removed', []),
                                 'data': api_data(report)})
+            elif path == '/api/update/rollback':  # {id}: one of the `rollbacks` in the data
+                log = roll_back(body.get('id') or '')
+                self.send(200, {'log': log, 'data': api_data()})
             elif path == '/api/update/preview':  # {name}
                 self.send(200, preview_update(body.get('name') or ''))
             elif path == '/api/trash/restore':  # {id}
@@ -3840,7 +3934,7 @@ def main():
     yes = '--yes' in sys.argv
     sys.argv = [a for a in sys.argv if a != '--yes']
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'ui'
-    if cmd in ('sync', 'update', 'backup') or (cmd in ('fork', 'rm') and len(sys.argv) > 2):
+    if cmd in ('sync', 'update', 'backup') or (cmd in ('fork', 'rm', 'rollback') and len(sys.argv) > 2):
         _confirm_takeover(yes)
     if cmd == 'ui':
         ui()
@@ -3868,6 +3962,16 @@ def main():
         ok = bool(result.get('updated') or result.get('removed')
                   or not (c.get('outdated') or c.get('removed') or c.get('error')))
         sys.exit(0 if ok else 1)
+    elif cmd == 'rollback':
+        can = rollbacks()
+        if len(sys.argv) < 3:
+            print('\n'.join(f'{x["title"]:<36} 更新于 {x["at"]}' for x in can) or '没有可以换回的旧版')
+            return
+        hit = next((x for x in can if sys.argv[2] in (x['title'], *x['names'])), None)
+        try:
+            print('\n'.join(roll_back(hit['id'] if hit else '')))
+        except ValueError as e:
+            sys.exit(str(e))
     elif cmd == 'backup':
         try:
             if len(sys.argv) > 2:

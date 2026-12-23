@@ -5,6 +5,7 @@
 import io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = str(ROOT / 'skillctl.py')
@@ -268,6 +269,90 @@ class Cli(Base):
         # git keeps its objects read-only; the folder must still be removable
         sk._rmtree(str(STORE / 'vendor/pack'))
         self.assertFalse((STORE / 'vendor/pack').exists())
+
+    def upstream(self, *names):
+        """A repository to update from, and a clone of it in vendor/."""
+        up = TMP / f'up-{self._testMethodName}'
+        for n in names:
+            skill(up / 'skills' / n, 'v1')
+        git(TMP, 'init', '-q', '-b', 'main', str(up))
+        git(up, 'add', '.')
+        git(up, 'commit', '-qm', 'one')
+        (STORE / 'vendor').mkdir(parents=True, exist_ok=True)
+        git(TMP, 'clone', '-q', str(up), str(STORE / 'vendor/pack'))
+        return up
+
+    def test_rollback_of_a_pack_brings_files_and_switches_back(self):
+        up = self.upstream('keep', 'gone')
+        self.state(claude=['keep', 'gone'], codex=['gone'])
+        self.ok('sync')
+        self.assertEqual(self.ok('rollback').strip(), '没有可以换回的旧版')
+        (up / 'skills/keep/SKILL.md').write_text('v2', encoding='utf-8')
+        shutil.rmtree(up / 'skills/gone')
+        git(up, 'add', '-A')
+        git(up, 'commit', '-qm', 'two')
+        self.ok('update')
+        self.assertFalse(os.path.lexists(HOME / '.claude/skills/gone'))
+        self.assertIn('pack', self.ok('rollback'))
+        self.ok('rollback', 'keep')
+        self.assertIn('v1', (HOME / '.claude/skills/keep/SKILL.md').read_text(encoding='utf-8'))
+        self.assertLinked(HOME / '.codex/skills/gone', STORE / 'vendor/pack/skills/gone')
+        self.assertEqual(self.enabled('claude'), ['gone', 'keep'])
+        self.assertEqual({x['name']: x['status'] for x in sk.api_data()['updates']['items']},
+                         {'keep': 'outdated', 'gone': 'removed'}, 'the update must be on offer again')
+        self.assertEqual(self.ok('rollback').strip(), '没有可以换回的旧版')
+        self.ok('update')
+        self.assertEqual((HOME / '.claude/skills/keep/SKILL.md').read_text(encoding='utf-8'), 'v2')
+
+    def test_rollback_never_overwrites_your_edits(self):
+        up = self.upstream('one')
+        self.state(claude=['one'])
+        self.ok('sync')
+        (up / 'skills/one/SKILL.md').write_text('v2', encoding='utf-8')
+        git(up, 'commit', '-qam', 'two')
+        self.ok('update')
+        mine = STORE / 'vendor/pack/skills/one/SKILL.md'
+        mine.write_text('v2 and mine', encoding='utf-8')
+        r = cli('rollback', 'pack')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('你改过的文件', r.stderr)
+        self.assertEqual(mine.read_text(encoding='utf-8'), 'v2 and mine')
+        self.assertIn('pack', self.ok('rollback'), 'a refused rollback stays on offer')
+
+    def test_rollback_of_a_single_skill(self):
+        """`npx skills update` puts the new folder into ~/.agents/skills; here a stand-in does."""
+        skill(STORE / 'vendor/solo', 'v1')
+        self.state(claude=['solo'])
+        entry = lambda h: {'source': 'a/b', 'skillPath': 'solo/SKILL.md', 'skillFolderHash': h}
+        self.ok('sync')
+        lock = HOME / '.agents/.skill-lock.json'
+        lock.write_text(json.dumps({'version': 3, 'skills': {'solo': entry('old')}}), encoding='utf-8')
+        real, works = subprocess.run, True
+
+        def run(cmd, *a, **k):
+            if 'skills' not in cmd:
+                return real(cmd, *a, **k)
+            if works:
+                skill(HOME / '.agents/skills/solo', 'v2')
+                lock.write_text(json.dumps({'version': 3, 'skills': {'solo': entry('new')}}), encoding='utf-8')
+            return subprocess.CompletedProcess(cmd, 0 if works else 1, '', '')
+        target = [{'name': 'solo', 'via': 'lock'}]
+        with mock.patch.object(sk.subprocess, 'run', run):
+            works = False
+            sk._perform_updates([], None, target, [])
+            self.assertEqual(sk.rollbacks(), [], 'nothing changed, so there is nothing to go back to')
+            works = True
+            sk._perform_updates([], None, target, [])
+        text = lambda: (HOME / '.claude/skills/solo/SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('v2', text())
+        self.assertEqual([x['id'] for x in sk.rollbacks()], ['one:solo'])
+        sk.roll_back('one:solo')
+        self.assertIn('v1', text())
+        self.assertEqual(sk.load_lock()['solo']['skillFolderHash'], 'old')
+        self.assertEqual([x['status'] for x in sk.api_data()['updates']['items']], ['outdated'])
+        self.assertEqual(sk.rollbacks(), [])
+        with self.assertRaises(ValueError):
+            sk.roll_back('one:solo')
 
     def test_backup_is_optional_and_a_failed_check_is_reported(self):
         """Never connected to a backup repo, and git is not even installed."""
