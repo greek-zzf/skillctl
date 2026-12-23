@@ -3652,9 +3652,10 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', 0) or 0)
             plan = takeover_pending()
             if plan:
-                body = json.loads(self.rfile.read(min(length, MAX_UPLOAD_BYTES)) or b'{}') if path == '/api/takeover' else {}
+                raw = self.rfile.read(min(length, MAX_UPLOAD_BYTES))   # always: closing on unread data cuts off the answer
                 if path != '/api/takeover':
                     raise BusyError('请先刷新页面，确认第一次整理的清单')
+                body = json.loads(raw or b'{}')
                 if sorted(body.get('names') or []) != sorted(m['name'] for m in plan['moves']):
                     raise ValueError('清单刚刚变了，请重新看一遍再确认')
                 self.send(200, {'log': sync()})

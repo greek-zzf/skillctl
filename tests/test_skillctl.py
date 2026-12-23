@@ -30,7 +30,9 @@ def skill(path, desc='说明'):
 
 
 def cli(*args):
-    return subprocess.run([sys.executable, SCRIPT, *args], env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    # no keyboard: in a real terminal the first-run question would otherwise wait for an answer nobody sees
+    return subprocess.run([sys.executable, SCRIPT, *args], env=ENV, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 def git(cwd, *args):
@@ -201,7 +203,8 @@ class Cli(Base):
     def test_first_run_changes_nothing_before_a_yes(self):
         staged = skill(HOME / '.agents/skills/uni')
         skill(HOME / '.claude/skills/own')
-        look = lambda: sorted(str(p.relative_to(HOME)) for p in HOME.rglob('*'))
+        # Apple's Python keeps its own cache in ~/Library
+        look = lambda: sorted(str(p.relative_to(HOME)) for p in HOME.rglob('*') if p.relative_to(HOME).parts[0] != 'Library')
         before = look()
         for args in (['sync'], ['update'], ['rm', 'uni'], ['fork', 'uni'], ['ls'], ['doctor'], ['outdated']):
             r = cli(*args)
@@ -574,7 +577,7 @@ class FirstRun(WithPanel):
         self.assertEqual([x['name'] for x in d['takeover']['stays']], ['own'])
         self.assertEqual(self.req('/api/doctor')[0], 200)
         self.assertEqual(self.req('/api/sync', {})[0], 409)
-        self.assertEqual(self.req('/api/install/preview-upload', raw=b'x' * 200000, Content_Type='application/zip')[0], 409)
+        self.assertEqual(self.req('/api/install/preview-upload', raw=b'x' * 20_000_000, Content_Type='application/zip')[0], 409)
         self.assertEqual(self.req('/api/takeover', {'names': []})[0], 400, 'the list on screen must be the current one')
         self.assertFalse(sk._is_link(str(staged)))
         self.assertFalse(STORE.exists())
