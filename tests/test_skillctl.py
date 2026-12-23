@@ -30,7 +30,9 @@ def skill(path, desc='说明'):
 
 
 def cli(*args):
-    return subprocess.run([sys.executable, SCRIPT, *args], env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    # no keyboard: in a real terminal the first-run question would otherwise wait for an answer nobody sees
+    return subprocess.run([sys.executable, SCRIPT, *args], env=ENV, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 def git(cwd, *args):
@@ -51,6 +53,9 @@ class Base(unittest.TestCase):
     def state(self, **agents):
         (STORE / '_hub').mkdir(parents=True, exist_ok=True)
         (STORE / '_hub' / 'state.json').write_text(json.dumps({'agents': agents}), encoding='utf-8')
+
+    def enabled(self, agent):
+        return json.loads((STORE / '_hub/state.json').read_text(encoding='utf-8'))['agents'][agent]
 
     def ok(self, *args):
         r = cli(*args)
@@ -78,9 +83,154 @@ class Cli(Base):
     def test_npx_install_is_adopted(self):
         staged = skill(HOME / '.agents/skills/from-npx')
         sk._link_dir(str(staged), str(HOME / '.claude/skills/from-npx'))
-        self.ok('sync')
+        self.ok('sync', '--yes')
         self.assertLinked(HOME / '.claude/skills/from-npx', STORE / 'vendor/from-npx')
-        self.assertFalse(staged.exists())
+        self.assertLinked(staged, STORE / 'vendor/from-npx')
+        self.state(claude=['from-npx'], shared=[])   # the installer's link goes through the shared folder
+        self.ok('sync')
+        self.assertFalse(os.path.lexists(staged))
+        self.assertLinked(HOME / '.claude/skills/from-npx', STORE / 'vendor/from-npx')
+
+    def test_tools_that_read_the_shared_folder_keep_their_skills(self):
+        """`npx skills` links nothing for Codex or Cursor: they read ~/.agents/skills themselves."""
+        staged = skill(HOME / '.agents/skills/uni', 'v1')
+        self.ok('sync', '--yes')
+        self.assertLinked(staged, STORE / 'vendor/uni')
+        self.assertEqual(self.enabled('shared'), ['uni'])
+        self.assertEqual(self.ok('sync').strip(), '已是最新')
+        os.unlink(staged)                      # installing it again replaces our link with a real folder
+        skill(staged, 'v2')
+        self.ok('sync')
+        self.assertLinked(staged, STORE / 'vendor/uni')
+        self.assertIn('v2', (staged / 'SKILL.md').read_text(encoding='utf-8'))
+        self.assertEqual(self.ok('doctor').strip(), '✓ 没有问题')
+
+    def test_shared_skill_with_an_old_copy_in_the_store_stays_on(self):
+        for state in (None, {'claude': []}):   # first run; upgrade from a version without the shared column
+            with self.subTest(state):
+                self.setUp()
+                skill(STORE / 'vendor/uni', 'v1')
+                if state:
+                    self.state()
+                    (STORE / '_hub/state.json').write_text(json.dumps({'agents': state, 'known': ['uni']}), encoding='utf-8')
+                staged = skill(HOME / '.agents/skills/uni', 'v2')
+                self.ok('sync', '--yes')
+                self.assertLinked(staged, STORE / 'vendor/uni')
+                self.assertIn('v2', (staged / 'SKILL.md').read_text(encoding='utf-8'))
+                self.assertEqual(self.enabled('claude'), [])
+
+    def test_shared_folder_is_switched_like_any_tool(self):
+        src = skill(STORE / 'mine/one')
+        self.state(claude=['one'], shared=['one'])
+        self.ok('sync')
+        self.assertLinked(HOME / '.agents/skills/one', src)
+        self.state(claude=['one'], shared=[])
+        self.ok('sync')
+        self.assertFalse(os.path.lexists(HOME / '.agents/skills/one'))
+        self.assertLinked(HOME / '.claude/skills/one', src)
+
+    def test_upgrade_takes_over_existing_links_in_the_shared_folder(self):
+        src, other = skill(STORE / 'mine/one'), skill(TMP / f'app-{time.time_ns()}')
+        (HOME / '.agents/skills').mkdir(parents=True)
+        sk._link_dir(str(src), str(HOME / '.agents/skills/one'))
+        sk._link_dir(str(other), str(HOME / '.agents/skills/app'))
+        self.state(claude=[])
+        f = STORE / '_hub/state.json'
+        f.write_text(json.dumps({**json.loads(f.read_text(encoding='utf-8')), 'doctor_ignored': ['staging|staging|app']}), encoding='utf-8')
+        self.ok('sync')
+        self.assertEqual(self.enabled('shared'), ['one'])
+        self.assertLinked(HOME / '.agents/skills/app', other)
+        self.assertEqual(self.ok('doctor').strip(), '✓ 没有问题', 'what was ignored before stays ignored')
+
+    def test_tool_folder_that_is_a_link_to_the_shared_folder(self):
+        os.rmdir(HOME / '.claude/skills')
+        skill(HOME / '.agents/skills/uni')
+        sk._link_dir(str(HOME / '.agents/skills'), str(HOME / '.claude/skills'))
+        self.assertNotIn('留在原处', cli('sync').stdout)
+        self.ok('sync', '--yes')
+        self.assertLinked(HOME / '.claude/skills/uni', STORE / 'vendor/uni')
+        self.assertEqual(self.ok('sync').strip(), '已是最新', 'one folder must not be managed twice')
+
+    def test_shared_folder_that_is_a_link_into_the_store(self):
+        src = skill(STORE / 'vendor/one')
+        (HOME / '.agents').mkdir()
+        sk._link_dir(str(STORE / 'vendor'), str(HOME / '.agents/skills'))
+        self.state(claude=['one'])
+        self.ok('sync')
+        self.assertFalse(sk._is_link(str(src)))
+        self.assertTrue((src / 'SKILL.md').is_file())
+        self.assertFalse((STORE / '_hub/trash').exists())
+
+    def test_missing_source_keeps_its_switches(self):
+        skill(STORE / 'vendor/one'); skill(STORE / 'mine/two')
+        self.state(claude=['one', 'two'], cursor=['one'])
+        self.ok('sync')
+        (STORE / 'vendor').rename(HOME / 'unplugged')
+        self.ok('sync'); self.ok('sync')
+        self.assertEqual(self.enabled('claude'), ['one', 'two'])
+        self.assertEqual(self.ok('doctor').count('源文件夹不见了'), 2)
+        self.assertIn('one（源不见了）', self.ok('ls', 'cursor'))
+        (HOME / 'unplugged').rename(STORE / 'vendor')
+        self.ok('sync')
+        for a in ('.claude', '.cursor'):
+            self.assertLinked(HOME / a / 'skills/one', STORE / 'vendor/one')
+        self.assertEqual(self.ok('doctor').strip(), '✓ 没有问题')
+
+    def test_deleting_on_purpose_forgets_the_switches(self):
+        skill(STORE / 'mine/one')
+        self.state(claude=['one'])
+        self.ok('sync')
+        self.ok('rm', 'one')
+        self.assertEqual(self.enabled('claude'), [])
+        self.assertEqual(self.ok('doctor').strip(), '✓ 没有问题')
+
+    def test_skill_removed_upstream_forgets_the_switches(self):
+        up = TMP / f'removed-{time.time_ns()}'
+        skill(up / 'skills/pdf'); skill(up / 'skills/old')
+        git(up, 'init', '-q', '-b', 'main'); git(up, 'add', '.'); git(up, 'commit', '-qm', '1')
+        (STORE / 'vendor').mkdir(parents=True)
+        subprocess.run(['git', 'clone', '-q', str(up), str(STORE / 'vendor/pack')], check=True, env=ENV)
+        self.state(claude=['pdf', 'old'])
+        self.ok('sync')
+        git(up, 'mv', 'skills/old', 'skills/renamed')
+        (up / 'skills/pdf/SKILL.md').write_text('---\nname: pdf\ndescription: v2\n---\n', encoding='utf-8')
+        git(up, 'commit', '-qam', '2')
+        self.ok('update', 'pdf')               # pulls the whole repository
+        self.assertEqual(self.enabled('claude'), ['pdf'])
+        self.assertFalse(os.path.lexists(HOME / '.claude/skills/old'))
+        self.assertEqual(self.ok('doctor').strip(), '✓ 没有问题')
+
+    def test_first_run_changes_nothing_before_a_yes(self):
+        staged = skill(HOME / '.agents/skills/uni')
+        skill(HOME / '.claude/skills/own')
+        # Apple's Python keeps its own cache in ~/Library
+        look = lambda: sorted(str(p.relative_to(HOME)) for p in HOME.rglob('*') if p.relative_to(HOME).parts[0] != 'Library')
+        before = look()
+        for args in (['sync'], ['update'], ['rm', 'uni'], ['fork', 'uni'], ['ls'], ['doctor'], ['outdated']):
+            r = cli(*args)
+            self.assertEqual(r.returncode, 0 if args[0] in ('ls', 'doctor', 'outdated') else 1, f'{args}: {r.stdout}{r.stderr}')
+            self.assertEqual(look(), before, args)
+        out = cli('sync').stdout
+        self.assertIn('~/.agents/skills/uni  ->  ~/skill-sources/vendor/uni', out)
+        self.assertIn('~/.claude/skills/own', out)
+        self.ok('sync', '--yes')
+        self.assertLinked(staged, STORE / 'vendor/uni')
+        self.assertFalse(sk._is_link(str(HOME / '.claude/skills/own')))
+        skill(HOME / '.agents/skills/later')
+        self.ok('sync')                        # only the first run asks
+        self.assertLinked(HOME / '.agents/skills/later', STORE / 'vendor/later')
+
+    def test_first_run_warns_when_the_whole_store_is_gone(self):
+        src = skill(STORE / 'mine/one')
+        self.state(claude=['one'])
+        self.ok('sync')
+        STORE.rename(HOME / 'moved')
+        r = cli('sync')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('源文件夹不见了', r.stdout)
+        self.assertFalse(STORE.exists())
+        (HOME / 'moved').rename(STORE)
+        self.assertLinked(HOME / '.claude/skills/one', src)
 
     def test_broken_link_is_cleaned(self):
         gone = skill(TMP / 'gone')
@@ -88,7 +238,8 @@ class Cli(Base):
         sk._link_dir(str(gone), str(link))
         shutil.rmtree(gone)
         self.assertTrue(sk._is_link(str(link)))
-        self.ok('sync')
+        self.assertIn('~/.claude/skills/old', cli('sync').stdout, 'the first run says so before removing it')
+        self.ok('sync', '--yes')
         self.assertFalse(os.path.lexists(link))
 
     def test_fork_and_rm(self):
@@ -309,6 +460,12 @@ class Backup(unittest.TestCase):
         self.run_sync(self.b); self.run_sync(self.a)
         self.assertEqual(os.listdir(self.a / '.trae/skills'), ['one'])
 
+    def test_shared_folder_travels_too(self):
+        self.pair()
+        self.on(self.a, 'shared', 'one')
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertTrue(os.path.samefile(self.b / '.agents/skills/one', self.b / 'skill-sources/mine/one'))
+
     def test_git_packs_travel_as_an_address(self):
         up = self.dir / 'remote/open/pack'
         skill(up / 'skills/pdf')
@@ -379,13 +536,8 @@ class Backup(unittest.TestCase):
         self.assertEqual(self.call(self.a, 'backup_status()'), {'connected': False})
 
 
-class Panel(Base):
-    def setUp(self):
-        super().setUp()
-        for i in range(12):
-            skill(STORE / f'vendor/s{i:02d}')
-        skill(STORE / 'vendor/pack/skills/deep')
-        self.state(claude=['s00'], cursor=[], codex=[], chatgpt=['s00', 'deep'])
+class WithPanel(Base):
+    def start(self):
         self.srv = subprocess.Popen([sys.executable, SCRIPT, 'ui', '--no-open'], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.addCleanup(self.stop)
         page, deadline = '', time.time() + 15   # starting must be quick, too
@@ -413,6 +565,43 @@ class Panel(Base):
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+
+class FirstRun(WithPanel):
+    def test_nothing_moves_until_confirmed(self):
+        staged = skill(HOME / '.agents/skills/uni')
+        skill(HOME / '.claude/skills/own')
+        self.start()
+        _, d = self.req('/api/data')
+        self.assertEqual([m['name'] for m in d['takeover']['moves']], ['uni'])
+        self.assertEqual([x['name'] for x in d['takeover']['stays']], ['own'])
+        self.assertEqual(self.req('/api/doctor')[0], 200)
+        self.assertEqual(self.req('/api/sync', {})[0], 409)
+        self.assertEqual(self.req('/api/install/preview-upload', raw=b'x' * 20_000_000, Content_Type='application/zip')[0], 409)
+        self.assertEqual(self.req('/api/takeover', {'names': []})[0], 400, 'the list on screen must be the current one')
+        self.assertFalse(sk._is_link(str(staged)))
+        self.assertFalse(STORE.exists())
+        self.assertEqual(self.req('/api/takeover', {'names': ['uni']})[0], 200)
+        self.assertEqual(self.req('/api/takeover', {'names': ['uni']})[0], 200, 'a second click does no harm')
+        self.assertLinked(staged, STORE / 'vendor/uni')
+        _, d = self.req('/api/data')
+        self.assertNotIn('takeover', d)
+        self.assertEqual({a['id']: a['enabled'] for a in d['agents']}['shared'], ['uni'])
+
+    def test_nothing_to_confirm_goes_straight_in(self):
+        skill(HOME / '.claude/skills/own')
+        self.start()
+        self.assertNotIn('takeover', self.req('/api/data')[1])
+
+
+class Panel(WithPanel):
+    def setUp(self):
+        super().setUp()
+        for i in range(12):
+            skill(STORE / f'vendor/s{i:02d}')
+        skill(STORE / 'vendor/pack/skills/deep')
+        self.state(claude=['s00'], cursor=[], codex=[], chatgpt=['s00', 'deep'])
+        self.start()
 
     def apply(self, agent, name, on=True):
         return self.req('/api/apply', {'changes': [{'agent': agent, 'skill': name, 'on': on}]})
@@ -442,11 +631,131 @@ class Panel(Base):
         self.assertLinked(HOME / '.codex/skills/s03', STORE / 'vendor/s03')
         self.assertEqual(len(list((STORE / '_hub/trash').rglob('SKILL.md'))), 1)
 
-    def test_adopt_native_folder(self):
-        skill(HOME / '.cursor/skills/mine-only')
-        code, r = self.req('/api/doctor/fix', {'action': 'adopt', 'agentId': 'cursor', 'name': 'mine-only'})
+    def loose(self):
+        code, r = self.req('/api/adopt')
         self.assertEqual(code, 200, r)
-        self.assertLinked(HOME / '.cursor/skills/mine-only', STORE / 'vendor/mine-only')
+        return {g['name']: g for g in r['groups']}
+
+    def adopt(self, **to):
+        """to: name='mine' | 'vendor' | 'builtin', or (that, index of the version to keep)."""
+        found = self.loose()
+        rows = [(n, *(x if isinstance(x, tuple) else (x, 0))) for n, x in to.items()]
+        return self.req('/api/adopt', {'items': [{'name': n, 'to': k, 'version': found[n]['versions'][i]['id']} for n, k, i in rows]})
+
+    def trashed(self):
+        return sorted(x['path'] for x in self.req('/api/trash')[1]['items'])
+
+    def test_adopt_many_at_once(self):
+        for a in ('.claude', '.cursor'):
+            skill(HOME / a / 'skills/own')                 # the same in two tools
+        skill(HOME / '.codex/skills/from-web')
+        skill(HOME / '.codex/skills/later')
+        lock = HOME / '.agents/.skill-lock.json'
+        lock.parent.mkdir(exist_ok=True)
+        lock.write_text(json.dumps({'version': 3, 'skills': {'from-web': {'source': 'a/b'}}}), encoding='utf-8')
+        g = self.loose()
+        self.assertEqual({n: (x['to'], len(x['versions']), x['unsure']) for n, x in g.items()},
+                         {'own': ('mine', 1, False), 'from-web': ('vendor', 1, False), 'later': ('mine', 1, False)})
+        code, r = self.adopt(**{'own': 'mine', 'from-web': 'vendor'})
+        self.assertEqual((code, r['done'], r['errors']), (200, 2, []), r)
+        for a in ('.claude', '.cursor'):
+            self.assertLinked(HOME / a / 'skills/own', STORE / 'mine/own')
+        self.assertLinked(HOME / '.codex/skills/from-web', STORE / 'vendor/from-web')
+        self.assertFalse(sk._is_link(str(HOME / '.codex/skills/later')), 'what was not picked stays')
+        self.assertEqual(self.trashed(), ['~/.cursor/skills/own'])
+
+    def test_adopt_asks_which_version_and_keeps_the_other_in_the_trash(self):
+        skill(HOME / '.claude/skills/dup', 'A'); skill(HOME / '.codex/skills/dup', 'B')
+        g = self.loose()['dup']
+        self.assertEqual([[w['agent'] for w in v['where']] for v in g['versions']], [['claude'], ['codex']])
+        code, d = self.req('/api/adopt/diff', {'name': 'dup', 'a': g['versions'][0]['id'], 'b': g['versions'][1]['id']})
+        self.assertEqual(code, 200, d)
+        self.assertIn(['-', 'description: A'], d['files'][0]['lines'])
+        self.assertIn(['+', 'description: B'], d['files'][0]['lines'])
+        self.assertEqual(self.req('/api/adopt', {'items': [{'name': 'dup', 'to': 'mine', 'version': ''}]})[0], 400)
+        (HOME / '.codex/skills/dup/new.txt').write_text('x')
+        self.assertEqual(self.req('/api/adopt', {'items': [{'name': 'dup', 'to': 'mine', 'version': g['versions'][1]['id']}]})[0], 400,
+                         'only what was shown may be taken')
+        code, r = self.adopt(dup=('mine', 1))
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertIn('B', (STORE / 'mine/dup/SKILL.md').read_text(encoding='utf-8'))
+        for a in ('.claude', '.codex'):
+            self.assertLinked(HOME / a / 'skills/dup', STORE / 'mine/dup')
+        self.assertEqual(self.trashed(), ['~/.claude/skills/dup'])
+
+    def test_adopt_next_to_an_open_source_skill_leaves_the_original_alone(self):
+        skill(HOME / '.codex/skills/deep', '改过的')         # vendor/pack has one of the same name
+        self.assertEqual([v['inStore'] for v in self.loose()['deep']['versions']], [True, False])
+        code, r = self.adopt(deep=('vendor', 1))
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertIn('改过的', (STORE / 'mine/deep/SKILL.md').read_text(encoding='utf-8'))
+        self.assertIn('说明', (STORE / 'vendor/pack/skills/deep/SKILL.md').read_text(encoding='utf-8'))
+        self.assertLinked(HOME / '.codex/skills/deep', STORE / 'mine/deep')
+        self.assertEqual(self.trashed(), [])
+
+    def test_adopt_keeping_the_store_version_or_replacing_an_own_one(self):
+        skill(STORE / 'mine/note', '库里的')
+        skill(HOME / '.codex/skills/note', '外面的')
+        self.assertEqual(self.adopt(note=('mine', 0))[1]['errors'], [])
+        self.assertLinked(HOME / '.codex/skills/note', STORE / 'mine/note')
+        self.assertEqual(self.trashed(), ['~/.codex/skills/note'])
+        skill(HOME / '.cursor/skills/note', '更新的')
+        self.assertEqual(self.adopt(note=('mine', 1))[1]['errors'], [])
+        self.assertIn('更新的', (STORE / 'mine/note/SKILL.md').read_text(encoding='utf-8'))
+        self.assertEqual(self.trashed(), ['~/.codex/skills/note', '~/skill-sources/mine/note'])
+
+    def test_adopt_points_out_skills_that_use_their_neighbours(self):
+        (HOME / '.claude/skills/_shared').mkdir()
+        for n, body in (('uses', '先读 ../_shared/rules.md'), ('deeper', ''), ('gone', '见 ../nothing/x.md'), ('inside', '见 scripts/../notes.md')):
+            f = skill(HOME / '.claude/skills' / n) / 'SKILL.md'
+            f.write_text(f.read_text(encoding='utf-8') + body, encoding='utf-8')
+        ref = HOME / '.claude/skills/deeper/docs/a.md'
+        ref.parent.mkdir()
+        ref.write_text('见 ../../_shared/x.md', encoding='utf-8')
+        self.assertEqual({n: g['needs'] for n, g in self.loose().items()},
+                         {'uses': ['_shared'], 'deeper': ['_shared'], 'gone': [], 'inside': []})
+
+    def test_adopt_one_failure_does_not_stop_the_others(self):
+        (STORE / 'mine/bad/notes').mkdir(parents=True)      # a folder of that name that is no skill
+        skill(HOME / '.claude/skills/bad'); skill(HOME / '.claude/skills/good')
+        code, r = self.adopt(bad='mine', good='mine')
+        self.assertEqual((code, r['done'], len(r['errors'])), (200, 1, 1), r)
+        self.assertLinked(HOME / '.claude/skills/good', STORE / 'mine/good')
+        self.assertTrue((HOME / '.claude/skills/bad/SKILL.md').is_file())
+        self.assertTrue((STORE / 'mine/bad/notes').is_dir())
+
+    def test_builtin_skills_are_left_alone(self):
+        for n in ('s03', 'tool-own', 'codex-primary-runtime'):
+            skill(HOME / '.codex/skills' / n)
+        for n in ('s03', 'tool-own'):
+            self.assertEqual(self.req('/api/doctor/fix', {'action': 'mark_builtin', 'agentId': 'codex', 'name': n})[0], 200)
+        d = self.req('/api/doctor')[1]
+        self.assertEqual([(x['name'], x['known']) for x in d['builtinItems']],
+                         [('codex-primary-runtime', True), ('s03', False), ('tool-own', False)])
+        self.assertEqual(([i for i in d['issues'] if i.get('agentId') == 'codex'], self.loose()), ([], {}))
+        self.assertEqual(self.apply('codex', 's03')[0], 400)
+        for body in ({'action': 'trash_entry'}, {'action': 'use_catalog'}):
+            self.assertEqual(self.req('/api/doctor/fix', {**body, 'agentId': 'codex', 'name': 's03'})[0], 400)
+        self.req('/api/sync', {})
+        self.assertFalse(sk._is_link(str(HOME / '.codex/skills/s03')))
+        self.assertEqual(self.apply('cursor', 's03')[0], 200, 'other tools can still use ours')
+        self.req('/api/doctor/fix', {'action': 'unmark_builtin', 'agentId': 'codex', 'name': 'tool-own'})
+        self.assertEqual(list(self.loose()), ['tool-own'])
+
+    def test_builtin_can_be_marked_from_the_list(self):
+        skill(HOME / '.claude/skills/tool-own'); skill(HOME / '.codex/skills/tool-own', '另一份')
+        code, r = self.adopt(**{'tool-own': 'builtin'})
+        self.assertEqual((code, r['errors']), (200, []), r)
+        self.assertEqual({a['id']: a['builtin'] for a in r['data']['agents'] if a['builtin']}, {'claude': ['tool-own'], 'codex': ['tool-own']})
+        self.assertEqual(self.trashed(), [])
+
+    def test_builtin_skills_that_hermes_lists_are_recognised(self):
+        root = HOME / '.hermes/skills'
+        skill(root / 'apple/notes'); skill(root / 'mine-too/idea'); skill(root / 'own')
+        (root / '.bundled_manifest').write_text('notes:0123abcd\n', encoding='utf-8')
+        d = self.req('/api/doctor')[1]
+        self.assertEqual([(x['agentId'], x['name'], x['known']) for x in d['builtinItems']], [('hermes', 'apple', True)])
+        self.assertEqual({n: g['unsure'] for n, g in self.loose().items()}, {'own': True})
 
     def test_external_link_is_not_ours(self):
         other = skill(TMP / f'elsewhere-{time.time_ns()}')
@@ -456,6 +765,15 @@ class Panel(Base):
         self.assertEqual(self.req('/api/doctor/fix', {'action': 'unlink_external', 'scope': 'agent', 'agentId': 'claude', 'name': 'ext'})[0], 200)
         self.assertFalse(os.path.lexists(HOME / '.claude/skills/ext'))
         self.assertTrue((other / 'SKILL.md').is_file())
+
+    def test_missing_source_can_be_dropped_from_the_list(self):
+        shutil.rmtree(STORE / 'vendor/s00')
+        self.req('/api/data')
+        issues = [i for i in self.req('/api/doctor')[1]['issues'] if i['name'] == 's00']
+        self.assertEqual(sorted((i['kind'], i['agentId']) for i in issues), [('missing', 'chatgpt'), ('missing', 'claude')])
+        code, r = self.req('/api/doctor/fix', {'action': 'remove_missing', 'all': True})
+        self.assertEqual((code, r.get('doctor', {}).get('issues')), (200, []), r)
+        self.assertFalse(os.path.lexists(HOME / '.claude/skills/s00'))
 
     def zip(self, *names):
         buf = io.BytesIO()

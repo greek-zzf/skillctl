@@ -386,6 +386,37 @@
   .up-row .t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .up-row .nm { font-family: var(--mono); font-size: 13px; font-weight: 500; }
   .up-row .d { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .cell.own { border-style: dashed; color: var(--muted); font-size: 11px; font-weight: 600; cursor: default; }
+  /* take skills from the tools' folders into the store */
+  .install-dialog.ad-dialog { width: min(820px, 100%); }
+  .ad-dialog .install-body { padding: 0; gap: 0; }
+  .ad-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 22px; border-bottom: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
+  .ad-bar .grow { flex: 1; }
+  .ad-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 14px 22px; border-top: 1px solid var(--line-soft); }
+  .ad-row:first-of-type { border-top: 0; }
+  .ad-row .nm { font-family: var(--mono); font-size: 13px; font-weight: 600; word-break: break-all; }
+  .ad-row .ds { font-size: 12.5px; color: var(--muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ad-row .where { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .ad-row .seg button { padding: 0 12px; white-space: nowrap; }
+  .ad-row .fixed { font-size: 12.5px; color: var(--muted); max-width: 210px; text-align: right; line-height: 1.5; }
+  .ad-more { grid-column: 2 / -1; margin-top: 8px; font-size: 13px; }
+  .ad-more > p { margin: 0 0 6px; }
+  .ad-ver { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; }
+  .ad-ver + .ad-ver { margin-top: 6px; }
+  .ad-ver.on { border-color: var(--brand); background: var(--brand-soft); }
+  .ad-ver label { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; cursor: pointer; }
+  .ad-ver .meta { font-size: 12px; color: var(--muted); }
+  .ad-diff { margin-top: 8px; }
+  @media (max-width: 720px) {
+    .ad-bar, .ad-row { padding-left: 14px; padding-right: 14px; }
+    .ad-row { grid-template-columns: auto minmax(0, 1fr); }
+    .ad-row > .seg, .ad-row > .fixed { grid-column: 2; text-align: left; max-width: none; justify-self: start; margin-top: 6px; }
+  }
+  /* first run: only the list to confirm, no other controls */
+  body.takeover :is(.tabs, .top-search, .side, .side-scrim, #filterBtn, #installTopBtn) { display: none !important; }
+  .takeover-col { max-width: 760px; margin: 0 auto; }
+  .takeover-col .card-head p { flex-basis: 100%; margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .takeover-go { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 18px 0 32px; font-size: 13px; color: var(--muted); }
   .card .list { border: 0; border-radius: 0 0 14px 14px; }
   .card .empty { padding: 36px 18px; }
   .card .issue-row { padding: 14px 18px; }
@@ -1292,6 +1323,9 @@
 <div id="previewModal" class="install-backdrop" role="presentation">
   <div class="install-dialog pv-dialog" id="previewDialog" role="dialog" aria-modal="true" aria-labelledby="pvTitle" tabindex="-1"></div>
 </div>
+<div id="adoptModal" class="install-backdrop" role="presentation">
+  <div class="install-dialog ad-dialog" id="adoptDialog" role="dialog" aria-modal="true" aria-labelledby="adTitle" tabindex="-1"></div>
+</div>
 <div id="installModal" class="install-backdrop" role="presentation">
   <div class="install-dialog" id="installDialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="installTitle"></div>
 </div>
@@ -1302,16 +1336,18 @@
 
 /* ---------------------------------------------------------------- state */
 const HEALTH_IGNORED = '__ignored__';
+const HEALTH_BUILTIN = '__builtin__';
 const SEP = '\u0001';
 const ISSUE_LABELS = {
   conflict: '重名冲突',
   broken: '失效软链',
   native: '原生目录',
   external: '外部软链',
-  missing: '缺失源码',
+  missing: '源不见了',
   no_desc: '缺描述',
   staging: '未收编',
   grok_compat: 'Grok 兼容',
+  builtin: '工具内置',
 };
 let D = null;
 let doctorData = null;
@@ -1673,7 +1709,7 @@ async function runDoctorFix(payload, progressTitle) {
     if (healthFilter === HEALTH_IGNORED && !(doctorData && doctorData.ignoredCount)) {
       healthFilter = 'all';
       localStorage.setItem('healthFilter', healthFilter);
-    } else if (healthFilter !== 'all' && healthFilter !== HEALTH_IGNORED && !((doctorData && doctorData.counts) || {})[healthFilter]) {
+    } else if (healthFilter !== 'all' && ![HEALTH_IGNORED, HEALTH_BUILTIN].includes(healthFilter) && !((doctorData && doctorData.counts) || {})[healthFilter]) {
       healthFilter = 'all';
       localStorage.setItem('healthFilter', healthFilter);
     }
@@ -1789,6 +1825,7 @@ function issueCompareHtml(it) {
 
 function issueBadgeHtml(it) {
   if (it.ignored && it.stale) return `<span class="issue-badge">已消失</span>`;
+  if (it.kind === 'builtin') return `<span class="issue-badge">${it.known ? '自动识别' : '你标记的'}</span>`;
   if (it.kind === 'native') {
     if (it.inCatalog && it.sameAsCatalog === true) return `<span class="issue-badge ok">与仓库一致</span>`;
     if (it.inCatalog) return `<span class="issue-badge diff">内容有差异</span>`;
@@ -1802,7 +1839,6 @@ function issueBadgeHtml(it) {
       : `<span class="issue-badge ok">仓库已有同名</span>`;
   }
   if (it.kind === 'staging') {
-    if (it.isSymlink) return `<span class="issue-badge">软链</span>`;
     return it.hasSkillMd
       ? `<span class="issue-badge new">可收编</span>`
       : `<span class="issue-badge">缺少 SKILL.md</span>`;
@@ -1829,23 +1865,23 @@ function issueActionsHtml(it, idx, sameNameCounts) {
       if (it.inCatalog && it.sameAsCatalog === true) {
         out.push(btn('use_catalog', '改为软链', 'btn-brand'));
         if (sameCnt > 1) out.push(btn('use_catalog_all', `全部改链 (${sameCnt})`));
+        out.push(btn('mark_builtin', '标为内置'));
         out.push(btn('trash_entry', '移入回收站'));
-        out.push(btn('ignore', '忽略'));
-      } else if (it.inCatalog) {
-        out.push(btn('adopt_overwrite', '收编覆盖', 'btn-brand'));
-        if (sameCnt > 1) out.push(btn('adopt_overwrite_all', `覆盖全部 (${sameCnt})`));
-        out.push(btn('use_catalog', '改用仓库版'));
         out.push(btn('ignore', '忽略'));
       } else if (it.hasSkillMd) {
-        out.push(btn('adopt', '收编到 vendor/', 'btn-brand'));
-        if (sameCnt > 1) out.push(btn('adopt_all', `收编全部 (${sameCnt})`));
-        out.push(btn('trash_entry', '移入回收站'));
+        out.push(btn('adopt', it.inCatalog ? '对比并选择' : '收进来', 'btn-brand'));
+        out.push(btn('mark_builtin', '标为内置'));
+        if (!it.inCatalog) out.push(btn('trash_entry', '移入回收站'));
         out.push(btn('ignore', '忽略'));
       } else {
         out.push(btn('trash_entry', '移入回收站', 'btn-danger'));
         if (it.path) out.push(btn('reveal', '打开所在文件夹'));
+        out.push(btn('mark_builtin', '标为内置'));
         out.push(btn('ignore', '忽略'));
       }
+      break;
+    case 'builtin':
+      if (!it.known) out.push(btn('unmark_builtin', '不是内置的'));
       break;
     case 'external':
       if (it.inCatalog) {
@@ -1855,15 +1891,13 @@ function issueActionsHtml(it, idx, sameNameCounts) {
         out.push(btn('ignore', '忽略'));
       } else {
         out.push(btn('ignore', '忽略', 'btn-brand'));
+        out.push(btn('mark_builtin', '标为内置'));
         out.push(btn('unlink_external', '移除软链', 'btn-danger'));
         if (it.path) out.push(btn('reveal', '打开所在文件夹'));
       }
       break;
     case 'staging':
-      if (it.isSymlink) {
-        out.push(btn('ignore', '忽略', 'btn-brand'));
-        out.push(btn('unlink_external', '移除软链', 'btn-danger'));
-      } else if (it.hasSkillMd) {
+      if (it.hasSkillMd) {
         out.push(btn('sync_staging', '同步收编', 'btn-brand'));
         out.push(btn('trash_entry', '移入回收站'));
         out.push(btn('ignore', '忽略'));
@@ -1921,7 +1955,6 @@ async function handleDoctorAction(act, it) {
     if (!confirm(`确认移除软链「${it.name}」（${it.scope}）？\n不会删除目标原文件。`)) return;
     await runDoctorFix({
       action: 'unlink_external',
-      scope: it.kind === 'staging' ? 'staging' : 'agent',
       agentId: it.agentId,
       name: it.name,
     }, '正在移除软链…');
@@ -1955,46 +1988,10 @@ async function handleDoctorAction(act, it) {
       name: it.name,
       sameNameAll: all,
     }, '正在改为仓库软链…');
-  } else if (act === 'adopt' || act === 'adopt_all') {
-    const all = act === 'adopt_all';
-    const head = all
-      ? `将「${it.scope}」里的「${it.name}」收编到 ~/skill-sources/vendor/，并将其他未忽略的同名处全部改为仓库软链。`
-      : `将「${it.scope}」里的「${it.name}」收编到 ~/skill-sources/vendor/，并将当前目录改为仓库软链。`;
-    const cmp = it.localMeta
-      ? `版本变化：仓库新增收录，内容保持不变。\n待收编版本：${formatMetaLine(it.localMeta)}`
-      : '版本变化：仓库新增收录，内容保持不变。';
-    const bak = all
-      ? '说明：其余被替换的同名目录会备份到 ~/skill-sources/_hub/trash/；未匹配到锁文件的会放在 vendor/' + it.name + '/。'
-      : '说明：原目录会移动到 ~/skill-sources/vendor/ 并由软链替代。';
-    if (!confirm(`${head}\n\n${cmp}\n\n${bak}`)) return;
-    await runDoctorFix({
-      action: 'adopt',
-      agentId: it.agentId,
-      name: it.name,
-      origin: 'vendor',
-      overwrite: false,
-      sameNameAll: all,
-    }, '正在收编 skill…');
-  } else if (act === 'adopt_overwrite' || act === 'adopt_overwrite_all') {
-    const all = act === 'adopt_overwrite_all';
-    const head = all
-      ? `用「${it.scope}」里的「${it.name}」覆盖仓库版本，并将其他未忽略的同名处全部改为指向仓库的软链。`
-      : `用「${it.scope}」里的「${it.name}」覆盖仓库版本，并将当前目录改为指向仓库的软链。`;
-    const cmp = (it.localMeta && it.catalogMeta)
-      ? versionChangeNote(it.catalogMeta, it.localMeta, '原仓库', '本地（将写入仓库）', it.diffStats)
-      : '';
-    const bak = all
-      ? '说明：原仓库版本与其他被替换目录都会备份到 ~/skill-sources/_hub/trash/，可随时找回。'
-      : '说明：原仓库版本会备份到 ~/skill-sources/_hub/trash/，可随时找回。';
-    if (!confirm([head, cmp, bak].filter(Boolean).join('\n\n'))) return;
-    await runDoctorFix({
-      action: 'adopt',
-      agentId: it.agentId,
-      name: it.name,
-      origin: 'vendor',
-      overwrite: true,
-      sameNameAll: all,
-    }, '正在收编并覆盖仓库…');
+  } else if (act === 'adopt') {
+    await openAdopt([it.name]);
+  } else if (act === 'mark_builtin' || act === 'unmark_builtin') {
+    await runDoctorFix({ action: act, agentId: it.agentId, name: it.name }, '正在更新标记…');
   } else if (act === 'keep_first' || act === 'keep_second') {
     const keepPath = act === 'keep_first' ? it.path : it.altPath;
     const dropPath = act === 'keep_first' ? it.altPath : it.path;
@@ -2021,7 +2018,9 @@ async function handleDoctorAction(act, it) {
 
 
 /* ---------------------------------------------------------------- data helpers */
+const SHARED_NOTE = 'Codex、Cursor、Grok、Gemini CLI 等会直接读取 ~/.agents/skills，这一列开了就对它们都生效';
 const AGENT_COLORS = {
+  shared: '#475569',
   claude: '#B8551F', 'claude-desktop': '#A8326A', cursor: '#1F2328', codex: '#0B7A5F',
   chatgpt: '#0B7068', grok: '#5B3FC4', antigravity: '#2F5FCC', trae: '#11845B', 'trae-cn': '#11845B',
   codebuddy: '#6C4DFF', openclaw: '#C93636', zcode: '#2A2F36',
@@ -2040,7 +2039,12 @@ const key = (skill, agent) => skill + SEP + agent;
 /** A real directory or an external link sits where our link would go, so on/off does not apply. */
 function isNative(skill, agentId) {
   const a = agentById(agentId);
-  return !!(a && (a.native || []).includes(skill));
+  return !!(a && ((a.native || []).includes(skill) || isBuiltin(skill, agentId)));
+}
+/** The tool ships a skill of this name itself. We neither replace nor link it. */
+function isBuiltin(skill, agentId) {
+  const a = agentById(agentId);
+  return !!(a && (a.builtin || []).includes(skill));
 }
 function baseOn(skill, agentId) {
   const a = agentById(agentId);
@@ -2194,7 +2198,7 @@ function renderSide() {
       <div class="side-label">矩阵中的 AI <span class="hint">点开关显示/隐藏列</span></div>
       ${agentsSorted.map(a => {
         const on = isAgentVisible(a.id);
-        return `<button type="button" class="side-item ${on ? '' : 'off'}" role="switch" aria-checked="${on}" data-vis="${esc(a.id)}" title="${esc(a.dir || '上传型，无本地目录')}">
+        return `<button type="button" class="side-item ${on ? '' : 'off'}" role="switch" aria-checked="${on}" data-vis="${esc(a.id)}" title="${esc(a.id === 'shared' ? SHARED_NOTE : a.dir || '上传型，无本地目录')}">
           ${tileHtml(a, true)}<span class="lbl">${esc(agentShort(a))}</span><span class="cnt">${(a.enabled || []).length}</span><span class="sw" aria-hidden="true"></span>
         </button>`;
       }).join('')}
@@ -2210,6 +2214,10 @@ function renderSide() {
 
 /* ---------------------------------------------------------------- render: matrix */
 function cellHtml(s, a) {
+  if (isBuiltin(s.name, a.id)) {
+    const t = `${agentShort(a)} 内置了同名的 skill，不归 skillctl 管`;
+    return `<div class="mx-cell"><span class="cell own" role="img" aria-label="${esc(t)}" title="${esc(t)}">内</span></div>`;
+  }
   if (isNative(s.name, a.id)) {
     const t = `${agentShort(a)} · 已有原生目录或外部软链，不受 skillctl 管理（点击处理）`;
     return `<div class="mx-cell"><button type="button" class="cell nat" data-native="${esc(s.name)}" data-agent="${esc(a.id)}"
@@ -2285,7 +2293,7 @@ function renderMatrix() {
       <div class="stick s3"></div>
       ${agents.map(a => {
         const n = skills.filter(s => isOn(s.name, a.id)).length;
-        return `<div class="col ${isCloud(a) ? 'cloud' : ''}" title="${esc(a.label)}${a.dir ? ' · ' + esc(a.dir) : ' · 上传型'}">
+        return `<div class="col ${isCloud(a) ? 'cloud' : ''}" title="${esc(a.id === 'shared' ? SHARED_NOTE : a.label + ' · ' + (a.dir || '上传型'))}">
           ${tileHtml(a)}
           <span class="col-name">${esc(agentShort(a))}</span>
           <span class="col-tally">${n}/${skills.length}</span>
@@ -2339,9 +2347,41 @@ function renderMatrix() {
       <span><i style="background:var(--danger-bg);border:1.5px dashed #D9777C"></i>待关闭</span>
       <span><i style="background:#FFF7ED;border:1px solid #E0A878"></i>原 = 原生目录或外部软链，未受管理</span>
       <span><i style="background:#fff;border:1px dashed var(--outline)"></i>P = 插件已提供</span>
+      ${agents.some(a => skills.some(s => isBuiltin(s.name, a.id))) ? '<span><i style="background:#fff;border:1px dashed var(--outline)"></i>内 = 工具自带同名 skill</span>' : ''}
       <span><i style="background:#1F2328;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--warn)"></i>软链与插件重复</span>
+      ${agents.some(a => a.id === 'shared') ? `<span><i style="background:${agentColor('shared')}"></i>共用 = ${esc(SHARED_NOTE)}</span>` : ''}
     </div>`;
 }
+
+/* ---------------------------------------------------------------- render: first run */
+function renderTakeover() {
+  const { moves, dead, lost, stays } = D.takeover;
+  const card = (title, note, rows) => rows.length ? `<section class="card">
+    <div class="card-head"><h2>${title}</h2><p>${note}</p></div>
+    <div>${rows.join('')}</div></section>` : '';
+  const row = (name, line, pill = '') => `<div class="up-row"><div><div class="t"><span class="nm">${esc(name)}</span>${pill}</div><div class="d">${esc(line)}</div></div></div>`;
+  $('#main').innerHTML = `<div class="takeover-col">
+    <div class="page-head keep"><div class="grow">
+      <h1>先确认要整理哪些 skill</h1>
+      <p>现在还没有改动任何文件。看完下面的清单，点最下面的按钮才会开始。</p>
+    </div></div>
+    ${card(`有 ${lost.length} 条快捷方式找不到源文件夹`, '可能是 ~/skill-sources 被移走了。如果是，请先放回去，再刷新这个页面。', lost.map(x => row(x.name, `${x.path} → ${x.target}`, '<span class="pill rm">源不见了</span>')))}
+    ${card(`会搬进 ~/skill-sources 的 ${moves.length} 个`, '原处会留一条快捷方式，正在用它们的工具照常能用。', moves.map(m => row(m.name, `${m.from} → ${m.to}`, m.replaces ? '<span class="pill mine">已有同名的，旧的那份进回收站</span>' : '')))}
+    ${card(`会清掉的 ${dead.length} 条失效快捷方式`, '它们指向的文件夹已经不存在，留着没有作用。', dead.map(x => row(x.name, `${x.path} → ${x.target}`)))}
+    ${card(`留在原处不动的 ${stays.length} 个`, '你手动放进各工具文件夹的。以后可以在「待处理」里决定要不要收进来。', stays.map(x => row(x.name, x.path)))}
+    <div class="takeover-go">
+      <button type="button" class="btn btn-brand" data-takeover ${busy ? 'disabled' : ''}>确认，开始整理</button>
+      <span>不想继续的话，直接关掉页面就行。</span>
+    </div></div>`;
+}
+$('#main').addEventListener('click', e => {
+  if (!e.target.closest('[data-takeover]')) return;
+  const names = D.takeover.moves.map(m => m.name);
+  withProgress('正在整理…', '搬进 ~/skill-sources，并在原处留下快捷方式', '整理失败', async () => {
+    await postJson('/api/takeover', { names });
+    toast('整理好了');
+  }).then(load);
+});
 
 /* ---------------------------------------------------------------- render: inbox */
 function updatesCardHtml() {
@@ -2382,23 +2422,28 @@ function healthCardHtml() {
   const ignoredItems = report.ignoredItems || [];
   const ignoredCount = report.ignoredCount || ignoredItems.length;
   const counts = report.counts || {};
-  if (healthFilter !== 'all' && healthFilter !== HEALTH_IGNORED && !counts[healthFilter]) healthFilter = 'all';
+  if (healthFilter !== 'all' && ![HEALTH_IGNORED, HEALTH_BUILTIN].includes(healthFilter) && !counts[healthFilter]) healthFilter = 'all';
   if (healthFilter === HEALTH_IGNORED && !ignoredCount) healthFilter = 'all';
+  const builtins = report.builtinItems || [];
+  if (healthFilter === HEALTH_BUILTIN && !builtins.length) healthFilter = 'all';
   const isIgnoredView = healthFilter === HEALTH_IGNORED;
+  const isBuiltinView = healthFilter === HEALTH_BUILTIN;
   const kinds = Object.keys(ISSUE_LABELS).filter(k => counts[k]);
-  const issues = isIgnoredView ? ignoredItems : allIssues.filter(it => healthFilter === 'all' || it.kind === healthFilter);
+  const issues = isIgnoredView ? ignoredItems : isBuiltinView ? builtins : allIssues.filter(it => healthFilter === 'all' || it.kind === healthFilter);
   healthRenderedIssues = issues;
   const sameNameCounts = {};
   allIssues.forEach(it => {
     if (it.name && (it.kind === 'native' || it.kind === 'external')) sameNameCounts[it.name] = (sameNameCounts[it.name] || 0) + 1;
   });
-  const adoptable = allIssues.filter(it => it.kind === 'staging' && !it.isSymlink && it.hasSkillMd).length;
+  const adoptable = allIssues.filter(it => it.kind === 'staging' && it.hasSkillMd).length;
   const safeRelink = allIssues.filter(it => (it.kind === 'native' && it.inCatalog && it.sameAsCatalog === true) || (it.kind === 'external' && it.inCatalog)).length;
   const dis = busy ? 'disabled' : '';
   const btns = [`<button type="button" class="btn" id="refreshDoctorBtn" ${dis}>重新检查</button>`];
   if (isIgnoredView) {
     if (ignoredCount) btns.push(`<button type="button" class="btn btn-brand" id="unignoreAllBtn" ${dis}>全部恢复</button>`);
-  } else {
+  } else if (!isBuiltinView) {
+    const loose = new Set(allIssues.filter(it => it.kind === 'native' && it.hasSkillMd).map(it => it.name)).size;
+    if (loose && ['all', 'native'].includes(healthFilter)) btns.push(`<button type="button" class="btn btn-brand" data-adopt-open ${dis}>批量收编 (${loose})</button>`);
     if (adoptable) btns.push(`<button type="button" class="btn btn-brand" id="syncBtn" ${dis}>同步收编 (${adoptable})</button>`);
     if (safeRelink && ['all', 'native', 'external'].includes(healthFilter)) btns.push(`<button type="button" class="btn btn-brand" id="relinkSafeBtn" ${dis}>一致项改链 (${safeRelink})</button>`);
     if (counts.broken && ['all', 'broken'].includes(healthFilter)) btns.push(`<button type="button" class="btn btn-danger" id="cleanBrokenBtn" ${dis}>清理死链 (${counts.broken})</button>`);
@@ -2413,7 +2458,7 @@ function healthCardHtml() {
           <span class="row-name">${esc(it.name || it.scope)}</span>
           ${issueBadgeHtml(it)}
         </div>
-        <p class="issue-title">${esc(it.message)}</p>
+        ${it.message ? `<p class="issue-title">${esc(it.message)}</p>` : ''}
         ${it.scope ? `<div class="issue-meta">${esc(it.scope)}${it.path ? ' · ' + esc(it.path) : ''}</div>` : (it.path ? `<div class="issue-meta">${esc(it.path)}</div>` : '')}
         ${issueCompareHtml(it)}
         ${it.hint ? `<div class="issue-hint">${esc(it.hint)}</div>` : ''}
@@ -2423,14 +2468,15 @@ function healthCardHtml() {
   return `<section class="card" aria-labelledby="hcTitle">
     <div class="card-head">
       <h2 id="hcTitle">健康检查</h2>
-      <span class="meta">${isIgnoredView ? `已忽略 ${ignoredCount} 项` : (report.ok ? '没有发现问题' : `${report.total} 个问题需要关注`)}${!isIgnoredView && ignoredCount ? ` · 已忽略 ${ignoredCount}` : ''}</span>
+      <span class="meta">${isBuiltinView ? '工具自带的，skillctl 不会改动它们' : isIgnoredView ? `已忽略 ${ignoredCount} 项` : (report.ok ? '没有发现问题' : `${report.total} 个问题需要关注`)}${!isIgnoredView && !isBuiltinView && ignoredCount ? ` · 已忽略 ${ignoredCount}` : ''}</span>
       <span class="grow"></span>
       ${btns.join('')}
     </div>
-    ${(kinds.length || ignoredCount) ? `<div class="chips">
+    ${(kinds.length || ignoredCount || builtins.length) ? `<div class="chips">
       ${chip('all', '全部', report.total)}
       ${kinds.map(k => chip(k, ISSUE_LABELS[k], counts[k])).join('')}
       ${ignoredCount ? chip(HEALTH_IGNORED, '已忽略', ignoredCount) : ''}
+      ${builtins.length ? chip(HEALTH_BUILTIN, '内置', builtins.length) : ''}
     </div>` : ''}
     ${issues.length ? `<div class="list" style="margin-top:12px;border-top:1px solid var(--line-soft)">${listHtml}</div>`
       : `<div class="empty">${isIgnoredView ? '没有已忽略项' : (report.ok ? '✓ 软链和源目录都健康' : '当前筛选下没有问题')}</div>`}
@@ -2473,7 +2519,8 @@ function renderDrawer() {
       <div class="sec-title">启用于 · ${onCount} 个 AI</div>
       ${agentsSorted.map(a => {
         if (isNative(s.name, a.id)) {
-          return `<button type="button" class="agent-row" data-native="${esc(s.name)}" data-agent="${esc(a.id)}" ${dis}>
+          if (isBuiltin(s.name, a.id)) return `<div class="agent-row">${tileHtml(a, true)}<span class="lbl"><span>${esc(agentShort(a))}</span><span class="sub">工具自带同名 skill，不归 skillctl 管</span></span></div>`;
+        return `<button type="button" class="agent-row" data-native="${esc(s.name)}" data-agent="${esc(a.id)}" ${dis}>
             ${tileHtml(a, true)}<span class="lbl"><span>${esc(agentShort(a))}</span><span class="sub warn">已有原生目录或外部软链，未受管理</span></span><span class="linkish">处理</span>
           </button>`;
         }
@@ -2540,7 +2587,7 @@ let drawerOpener = null;
 let drawerWasOpen = false;
 function focusRef() {
   const el = document.activeElement;
-  const region = el && el.closest('#tabs, #side, #main, #pbar, #drawer, #installDialog');
+  const region = el && el.closest('#tabs, #side, #main, #pbar, #drawer, #installDialog, #adoptDialog');
   if (!region || el === region) return null;
   const data = [...el.attributes].filter(a => a.name.startsWith('data-'));
   if (!el.id && !data.length) return null;
@@ -2557,18 +2604,20 @@ function giveFocus(ref) {
   if (!el && ref.region === '#pbar') el = root.querySelector('[data-pending="details"]');
   if (busy && (!el || el.disabled)) { keptFocus = ref; return; }
   keptFocus = null;
-  (el && !el.disabled ? el : $({ '#drawer': '[data-close-drawer]', '#installDialog': '#installDialog' }[ref.region] || '#main')).focus({ preventScroll: true });
+  (el && !el.disabled ? el : $({ '#drawer': '[data-close-drawer]', '#installDialog': '#installDialog', '#adoptDialog': '#adoptDialog' }[ref.region] || '#main')).focus({ preventScroll: true });
 }
 
 /** Whatever is behind the drawer or the install dialog must not take focus or clicks. */
 function syncInert() {
   const drawerOpen = $('#drawerWrap').classList.contains('show');
-  document.querySelectorAll('.topbar, .app, #pbar').forEach(el => { el.inert = drawerOpen || !!IM || !!PV; });
-  $('#drawerWrap').inert = !!IM || !!PV;
+  document.querySelectorAll('.topbar, .app, #pbar').forEach(el => { el.inert = drawerOpen || !!IM || !!PV || !!AD; });
+  $('#drawerWrap').inert = !!IM || !!PV || !!AD;
 }
 
 function render() {
   if (!D) return;
+  document.body.classList.toggle('takeover', !!D.takeover);
+  if (D.takeover) { renderTakeover(); return; }
   const ref = focusRef() || keptFocus;
   prunePending();
   const scrolls = ['#main', '#side', '#drawer'].map(q => [$(q), $(q).scrollTop, $(q).scrollLeft]);
@@ -2604,6 +2653,7 @@ async function load() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.status);
     D = data;
+    if (D.takeover) { render(); return; }
     // nothing enabled anywhere yet: start with every column on, and keep them after the first switch
     if (!D.agents.some(a => (a.enabled || []).length)) D.agents.forEach(a => { if (!(a.id in railVisibility)) setAgentVisible(a.id, true); });
     render();
@@ -2618,16 +2668,18 @@ async function load() {
 /** Another tab or the CLI may have changed things. Staged changes and the selection are kept. */
 let refreshing = false;
 async function refreshQuietly() {
-  if (!D || busy || IM || PV || refreshing || document.hidden) return;
-  loadBackup(true);
-  autoCheckUpdates();
+  if (!D || busy || IM || PV || AD || refreshing || document.hidden) return;
+  if (!D.takeover) {
+    loadBackup(true);
+    autoCheckUpdates();
+  }
   refreshing = true;
   const before = D;
   try {
     const [r1, r2] = await Promise.all([api('/api/data'), api('/api/doctor')]);
     if (!r1.ok || !r2.ok) return;
     const [data, doctor] = [await r1.json(), await r2.json()];
-    if (D !== before || busy || IM || PV) return;   // something newer landed meanwhile
+    if (D !== before || busy || IM || PV || AD) return;   // something newer landed meanwhile
     if (JSON.stringify(data) === JSON.stringify(D) && JSON.stringify(doctor) === JSON.stringify(doctorData)) return;
     D = data;
     doctorData = doctor;
@@ -2646,7 +2698,7 @@ function toggleCell(skill, agentId) {
   render();
 }
 
-/** Same content: offer the relink directly. Otherwise let the user compare and choose in the inbox. */
+/** Same content: offer the relink directly. Otherwise let the user compare and choose. */
 async function resolveNative(skill, agentId) {
   const find = () => [...((doctorData && doctorData.issues) || []), ...((doctorData && doctorData.ignoredItems) || [])]
     .find(it => !it.stale && it.agentId === agentId && it.name === skill && (it.kind === 'native' || it.kind === 'external'));
@@ -2654,11 +2706,12 @@ async function resolveNative(skill, agentId) {
   const it = find();
   if (!it) { toast('没找到对应的检查项，请到“待处理”点“重新检查”'); return; }
   if (it.sameAsCatalog === true) { await handleDoctorAction('use_catalog', it); return; }
+  if (it.kind === 'native' && it.hasSkillMd && !it.ignored) { await openAdopt([skill]); return; }
   drawerSkill = null;
   healthFilter = it.ignored ? HEALTH_IGNORED : it.kind;
   localStorage.setItem('healthFilter', healthFilter);
   setView('inbox');
-  toast(`${skill} 与仓库版本不同，请在健康检查里选择保留哪一份`);
+  toast(`${skill} 与仓库版本不同，请在健康检查里处理`);
 }
 
 function bulkSet(names, agentId, on) {
@@ -2845,6 +2898,7 @@ $('#main').onclick = e => {
     if (g) deleteSkills(g.skills.map(s => s.name), g.title);
     return;
   }
+  if (e.target.closest('[data-adopt-open]')) { openAdopt(); return; }
   if (e.target.closest('[data-check-updates]')) { checkUpdates(); return; }
   if (e.target.closest('[data-update-all]')) { runUpdate(null, '全部'); return; }
   const hf = e.target.closest('[data-health]');
@@ -2912,7 +2966,7 @@ $('#pbar').onclick = e => {
 
 document.addEventListener('keydown', e => {
   const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-  if (e.key === '/' && !typing && !(IM && $('#installModal').classList.contains('show')) && !PV) {
+  if (e.key === '/' && !typing && !(IM && $('#installModal').classList.contains('show')) && !PV && !AD) {
     e.preventDefault();
     $('#q').focus();
     return;
@@ -2920,6 +2974,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (PV) { closePreview(); return; }
     if (IM) return;
+    if (AD) { closeAdopt(); return; }
     if (drawerSkill) { drawerSkill = null; render(); return; }
     if ($('#side').classList.contains('open')) { openSide(false); return; }
     if (typing && e.target.id === 'q' && e.target.value) { e.target.value = ''; render(); }
@@ -3717,25 +3772,31 @@ function closePreview() {
   if (document.activeElement) document.activeElement.blur();
   giveFocus(pvOpener || { region: '#main', q: '[data-none]' });
 }
+/** The changed files, line by line. `hidden`: something in them cannot be seen by a reader. */
+function diffFiles(files, isOpen, heading = () => '') {
+  const label = { added: '新增', removed: '删除', modified: '修改' };
+  const html = files.map(f => {
+    const body = f.lines.map(([t, x]) => t === '@' ? '<div class="dl gap">⋯</div>'
+      : `<div class="dl ${t === '+' ? 'add' : t === '-' ? 'del' : ''}"><i>${t === ' ' ? '' : t === '-' ? '−' : t}</i><span>${showHidden(x) || ' '}</span></div>`).join('');
+    return `${heading(f)}<details class="df" ${isOpen(f) ? 'open' : ''}>
+      <summary><span class="st ${f.status}">${label[f.status]}</span><span class="p mono">${esc(f.path)}</span>
+        ${f.script ? '<span class="pill rm">脚本</span>' : ''}<span class="n"><b class="a">+${f.add}</b> <b class="d">−${f.del}</b></span></summary>
+      ${body ? `<div class="dc">${body}</div>` : ''}${f.note ? `<p class="dn">${esc(f.note)}</p>` : ''}
+    </details>`;
+  }).join('');
+  return { html, hidden: html.includes('<mark') };
+}
 function renderPreview() {
   const files = PV.files;
   const sum = k => files.reduce((n, f) => n + f[k], 0);
   const scripts = files.filter(f => f.script && f.status !== 'removed').map(f => f.path);
-  const bodies = files.map(f => f.lines.map(([t, x]) => t === '@' ? '<div class="dl gap">⋯</div>'
-    : `<div class="dl ${t === '+' ? 'add' : t === '-' ? 'del' : ''}"><i>${t === ' ' ? '' : t === '-' ? '−' : t}</i><span>${showHidden(x) || ' '}</span></div>`).join(''));
-  const hidden = bodies.some(b => b.includes('<mark'));
-  const label = { added: '新增', removed: '删除', modified: '修改' };
   let last;
-  const list = files.map((f, i) => {
+  const { html: list, hidden } = diffFiles(files, f => f.skill === PV.name || f.script || files.length <= 6, f => {
     const owner = f.skill || '仓库里的其他文件';
     const head = owner !== last ? `<h3>${esc(owner)}</h3>` : '';
     last = owner;
-    return `${head}<details class="df" ${f.skill === PV.name || f.script || files.length <= 6 ? 'open' : ''}>
-      <summary><span class="st ${f.status}">${label[f.status]}</span><span class="p mono">${esc(f.path)}</span>
-        ${f.script ? '<span class="pill rm">脚本</span>' : ''}<span class="n"><b class="a">+${f.add}</b> <b class="d">−${f.del}</b></span></summary>
-      ${bodies[i] ? `<div class="dc">${bodies[i]}</div>` : ''}${f.note ? `<p class="dn">${esc(f.note)}</p>` : ''}
-    </details>`;
-  }).join('');
+    return head;
+  });
   $('#previewDialog').innerHTML = `
     <div class="install-head">
       <div><h2 id="pvTitle">${esc(PV.title)} 的改动</h2>
@@ -3766,6 +3827,141 @@ $('#previewModal').onclick = e => {
   const g = updateGroups().find(x => x.names.includes(name) || x.removed.includes(name));
   closePreview();
   runUpdate(g ? [...g.names, ...g.removed] : [name], name, { rev });
+};
+
+/* ---------------------------------------------------------------- take skills into the store */
+let AD = null;            // { groups, rows: name -> {on, to, version, diff} }
+let adOpener = null;
+const AD_KINDS = [['mine', '自建'], ['vendor', '开源'], ['builtin', '内置']];
+async function openAdopt(names) {
+  const ref = focusRef();
+  let groups = null;
+  await withProgress('正在读取…', '找出散落在各工具文件夹里的 skill，并比较同名的内容', '读取失败', async () => {
+    const res = await api('/api/adopt');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    groups = data.groups.filter(g => !names || names.includes(g.name));
+  });
+  if (!groups) return;
+  if (!groups.length) { toast('没有需要收编的了'); refreshQuietly(); return; }
+  AD = { groups, rows: {} };
+  groups.forEach(g => {
+    const one = g.versions.length === 1;
+    AD.rows[g.name] = { on: one && !g.needs.length && (!!names || !g.unsure), to: g.to, version: one ? g.versions[0].id : '', diff: null };
+  });
+  adOpener = ref;
+  renderAdopt();
+  $('#adoptModal').classList.add('show');
+  syncInert();
+  $('#adoptDialog').focus({ preventScroll: true });
+}
+function closeAdopt() {
+  AD = null;
+  $('#adoptModal').classList.remove('show');
+  $('#adoptDialog').innerHTML = '';
+  syncInert();
+  if (document.activeElement) document.activeElement.blur();
+  giveFocus(adOpener || { region: '#main', q: '[data-none]' });
+}
+const adReady = g => { const r = AD.rows[g.name]; return r.on && (r.to === 'builtin' || r.version); };
+const verName = v => [v.inStore ? '源库里的' : '', ...v.where.map(x => shortAgentLabel(x.label))].filter(Boolean).join('、');
+/** What happens to a skill that is in the store already; otherwise the user picks mine / open source. */
+function adOutcome(g, r) {
+  if (!g.store || r.to === 'builtin') return '';
+  const v = g.versions.find(x => x.id === r.version);
+  if (!v) return '源库里已有同名的';
+  if (v.inStore) return '用源库里的，原处改成快捷方式';
+  return g.store === 'mine' ? '替换源库里的自建版，旧的进回收站' : '存为自建，开源原版不动';
+}
+function adRowHtml(g) {
+  const r = AD.rows[g.name], many = g.versions.length > 1, fixed = adOutcome(g, r);
+  const tools = [...new Set(g.versions.flatMap(v => v.where.map(x => shortAgentLabel(x.label))))];
+  const seg = AD_KINDS.map(([id, l]) => `<button type="button" data-ad-to="${id}" data-name="${esc(g.name)}" class="${r.to === id ? 'active' : ''}" aria-pressed="${r.to === id}">${l}</button>`).join('');
+  return `<div class="ad-row">
+    <button type="button" class="check" role="checkbox" aria-checked="${r.on}" data-ad-pick="${esc(g.name)}" aria-label="选择 ${esc(g.name)}">${r.on ? SVG_CHECK : ''}</button>
+    <div>
+      <div class="nm">${esc(g.name)}</div>
+      ${g.desc ? `<div class="ds">${esc(g.desc)}</div>` : ''}
+      <div class="where">${tools.map(x => `<span class="pill mine">${esc(x)}</span>`).join('')}${g.unsure ? '<span class="pill rm">可能是工具自带的，请确认</span>' : ''}${g.needs.length ? `<span class="pill rm">用到了旁边的 ${esc(g.needs.join('、'))}，搬走后可能失效</span>` : ''}</div>
+    </div>
+    ${g.store ? `<div class="fixed">${esc(r.to === 'builtin' ? '标为内置，不改动' : fixed)}<br><button type="button" class="linkish" data-ad-to="${r.to === 'builtin' ? g.to : 'builtin'}" data-name="${esc(g.name)}">${r.to === 'builtin' ? '不是内置的' : '标为内置'}</button></div>`
+      : `<div class="seg" role="group" aria-label="${esc(g.name)} 归到哪一类">${seg}</div>`}
+    ${many && r.to !== 'builtin' ? `<div class="ad-more"><p>有 ${g.versions.length} 份内容不同，选一份保留，其余的进回收站：</p>
+      ${g.versions.map((v, i) => `<div class="ad-ver ${r.version === v.id ? 'on' : ''}">
+        <label><input type="radio" name="ad-${esc(g.name)}" value="${v.id}" data-ad-ver="${v.id}" data-name="${esc(g.name)}" ${r.version === v.id ? 'checked' : ''}>
+          <span>${esc(verName(v))}<br><span class="meta">${esc(formatMetaLine(v.meta))}</span></span></label>
+        ${i ? `<button type="button" class="btn btn-sm" data-ad-diff="${v.id}" data-name="${esc(g.name)}" aria-expanded="${!!r.diff && r.diff.id === v.id}">${r.diff && r.diff.id === v.id ? '收起差异' : '和第一份对比'}</button>` : ''}
+      </div>`).join('')}
+      ${r.diff ? `<div class="ad-diff">${r.diff.html}</div>` : ''}</div>` : ''}
+  </div>`;
+}
+function renderAdopt() {
+  const ref = focusRef(), body = $('#adoptDialog .install-body'), top = body ? body.scrollTop : 0;
+  const { groups, rows } = AD;
+  const on = groups.filter(g => rows[g.name].on), ready = groups.filter(adReady);
+  const all = on.length === groups.length;
+  const waiting = groups.filter(g => rows[g.name].on && !adReady(g)).length;
+  $('#adoptDialog').innerHTML = `
+    <div class="install-head">
+      <div><h2 id="adTitle">收进 ~/skill-sources</h2>
+        <p>原处会留一条快捷方式，工具照常能用。没勾选的不会动。</p></div>
+      <button type="button" class="install-close" data-ad="close" aria-label="关闭">${SVG_X}</button>
+    </div>
+    <div class="install-body">
+      ${groups.length > 1 ? `<div class="ad-bar">
+        <button type="button" class="check ${on.length && !all ? 'mixed' : ''}" role="checkbox" aria-checked="${all ? 'true' : on.length ? 'mixed' : 'false'}" data-ad="all" aria-label="全选">${all ? SVG_CHECK : on.length ? SVG_MINUS : ''}</button>
+        <span>已选 ${on.length} / ${groups.length}</span><span class="grow"></span>
+        <span>把选中的都归为</span>
+        ${AD_KINDS.map(([id, l]) => `<button type="button" class="btn btn-sm" data-ad-all="${id}" ${on.length ? '' : 'disabled'}>${l}</button>`).join('')}
+      </div>` : ''}
+      ${groups.map(adRowHtml).join('')}
+    </div>
+    <div class="install-foot">
+      <div class="install-hint">${waiting ? `还有 ${waiting} 个要先选保留哪一份` : '自建：自己写的，不会被更新覆盖。开源：别人写的。内置：工具自带，不归 skillctl 管。'}</div>
+      <div class="install-foot-actions">
+        <button type="button" class="btn" data-ad="close">取消</button>
+        <button type="button" class="btn btn-brand" data-ad="go" ${ready.length && !waiting ? '' : 'disabled'}>处理 ${ready.length} 个</button>
+      </div>
+    </div>`;
+  $('#adoptDialog .install-body').scrollTop = top;
+  if (ref) giveFocus(ref);
+}
+$('#adoptModal').onclick = async e => {
+  if (e.target.id === 'adoptModal') { closeAdopt(); return; }
+  const b = e.target.closest('button, input');
+  if (!b || busy) return;
+  const { groups, rows } = AD, d = b.dataset, r = rows[d.name];
+  if (d.ad === 'close') { closeAdopt(); return; }
+  if (d.ad === 'all') { const on = !groups.every(g => rows[g.name].on); groups.forEach(g => { rows[g.name].on = on; }); }
+  else if (d.adAll) groups.forEach(g => { if (rows[g.name].on) rows[g.name].to = d.adAll; });
+  else if (d.adPick) rows[d.adPick].on = !rows[d.adPick].on;
+  else if (d.adTo) { r.to = d.adTo; r.on = true; }
+  else if (d.adVer) { r.version = d.adVer; r.on = true; }
+  else if (d.adDiff) {
+    if (r.diff && r.diff.id === d.adDiff) r.diff = null;
+    else {
+      const g = groups.find(x => x.name === d.name), first = g.versions[0], v = g.versions.find(x => x.id === d.adDiff);
+      try {
+        const res = await postJson('/api/adopt/diff', { name: d.name, a: first.id, b: v.id });
+        if (!AD) return;
+        const f = diffFiles(res.files, () => res.files.length <= 6);
+        r.diff = { id: v.id, html: `<p>− 只在「${esc(verName(first))}」这份里，+ 只在「${esc(verName(v))}」这份里</p>`
+          + (f.hidden ? '<div class="alert rm">里面有看不见的特殊字符（已用 U+ 标出），请留意。</div>' : '')
+          + (f.html || '<p>文件内容一样，只是文件夹结构不同</p>') + (res.more ? `<p class="dn">还有 ${res.more} 个文件没有显示</p>` : '') };
+      } catch (err) { toast('对比失败：' + err.message); return; }
+    }
+  } else if (d.ad === 'go') {
+    const items = groups.filter(adReady).map(g => ({ name: g.name, to: rows[g.name].to, version: rows[g.name].version }));
+    closeAdopt();
+    await withProgress('正在处理…', `${items.length} 个 skill，被替换的会先备份到回收站`, '处理失败', async () => {
+      const res = await postJson('/api/adopt', { items });
+      D = res.data;
+      doctorData = res.doctor;
+      toast(res.errors.length ? `处理了 ${res.done} 个，${res.errors.length} 个没成功：${res.errors[0]}` : `处理好了 ${res.done} 个`);
+    });
+    return;
+  } else return;
+  renderAdopt();
 };
 
 /** Once a day, in the background. The result only shows up as a number on the tab. */
