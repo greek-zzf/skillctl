@@ -386,6 +386,11 @@
   .up-row .t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .up-row .nm { font-family: var(--mono); font-size: 13px; font-weight: 500; }
   .up-row .d { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  /* first run: only the list to confirm, no other controls */
+  body.takeover :is(.tabs, .top-search, .side, .side-scrim, #filterBtn, #installTopBtn) { display: none !important; }
+  .takeover-col { max-width: 760px; margin: 0 auto; }
+  .takeover-col .card-head p { flex-basis: 100%; margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .takeover-go { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 18px 0 32px; font-size: 13px; color: var(--muted); }
   .card .list { border: 0; border-radius: 0 0 14px 14px; }
   .card .empty { padding: 36px 18px; }
   .card .issue-row { padding: 14px 18px; }
@@ -1308,7 +1313,7 @@ const ISSUE_LABELS = {
   broken: '失效软链',
   native: '原生目录',
   external: '外部软链',
-  missing: '缺失源码',
+  missing: '源不见了',
   no_desc: '缺描述',
   staging: '未收编',
   grok_compat: 'Grok 兼容',
@@ -1802,7 +1807,6 @@ function issueBadgeHtml(it) {
       : `<span class="issue-badge ok">仓库已有同名</span>`;
   }
   if (it.kind === 'staging') {
-    if (it.isSymlink) return `<span class="issue-badge">软链</span>`;
     return it.hasSkillMd
       ? `<span class="issue-badge new">可收编</span>`
       : `<span class="issue-badge">缺少 SKILL.md</span>`;
@@ -1860,10 +1864,7 @@ function issueActionsHtml(it, idx, sameNameCounts) {
       }
       break;
     case 'staging':
-      if (it.isSymlink) {
-        out.push(btn('ignore', '忽略', 'btn-brand'));
-        out.push(btn('unlink_external', '移除软链', 'btn-danger'));
-      } else if (it.hasSkillMd) {
+      if (it.hasSkillMd) {
         out.push(btn('sync_staging', '同步收编', 'btn-brand'));
         out.push(btn('trash_entry', '移入回收站'));
         out.push(btn('ignore', '忽略'));
@@ -1921,7 +1922,6 @@ async function handleDoctorAction(act, it) {
     if (!confirm(`确认移除软链「${it.name}」（${it.scope}）？\n不会删除目标原文件。`)) return;
     await runDoctorFix({
       action: 'unlink_external',
-      scope: it.kind === 'staging' ? 'staging' : 'agent',
       agentId: it.agentId,
       name: it.name,
     }, '正在移除软链…');
@@ -2021,7 +2021,9 @@ async function handleDoctorAction(act, it) {
 
 
 /* ---------------------------------------------------------------- data helpers */
+const SHARED_NOTE = 'Codex、Cursor、Grok、Gemini CLI 等会直接读取 ~/.agents/skills，这一列开了就对它们都生效';
 const AGENT_COLORS = {
+  shared: '#475569',
   claude: '#B8551F', 'claude-desktop': '#A8326A', cursor: '#1F2328', codex: '#0B7A5F',
   chatgpt: '#0B7068', grok: '#5B3FC4', antigravity: '#2F5FCC', trae: '#11845B', 'trae-cn': '#11845B',
   codebuddy: '#6C4DFF', openclaw: '#C93636', zcode: '#2A2F36',
@@ -2194,7 +2196,7 @@ function renderSide() {
       <div class="side-label">矩阵中的 AI <span class="hint">点开关显示/隐藏列</span></div>
       ${agentsSorted.map(a => {
         const on = isAgentVisible(a.id);
-        return `<button type="button" class="side-item ${on ? '' : 'off'}" role="switch" aria-checked="${on}" data-vis="${esc(a.id)}" title="${esc(a.dir || '上传型，无本地目录')}">
+        return `<button type="button" class="side-item ${on ? '' : 'off'}" role="switch" aria-checked="${on}" data-vis="${esc(a.id)}" title="${esc(a.id === 'shared' ? SHARED_NOTE : a.dir || '上传型，无本地目录')}">
           ${tileHtml(a, true)}<span class="lbl">${esc(agentShort(a))}</span><span class="cnt">${(a.enabled || []).length}</span><span class="sw" aria-hidden="true"></span>
         </button>`;
       }).join('')}
@@ -2285,7 +2287,7 @@ function renderMatrix() {
       <div class="stick s3"></div>
       ${agents.map(a => {
         const n = skills.filter(s => isOn(s.name, a.id)).length;
-        return `<div class="col ${isCloud(a) ? 'cloud' : ''}" title="${esc(a.label)}${a.dir ? ' · ' + esc(a.dir) : ' · 上传型'}">
+        return `<div class="col ${isCloud(a) ? 'cloud' : ''}" title="${esc(a.id === 'shared' ? SHARED_NOTE : a.label + ' · ' + (a.dir || '上传型'))}">
           ${tileHtml(a)}
           <span class="col-name">${esc(agentShort(a))}</span>
           <span class="col-tally">${n}/${skills.length}</span>
@@ -2340,8 +2342,39 @@ function renderMatrix() {
       <span><i style="background:#FFF7ED;border:1px solid #E0A878"></i>原 = 原生目录或外部软链，未受管理</span>
       <span><i style="background:#fff;border:1px dashed var(--outline)"></i>P = 插件已提供</span>
       <span><i style="background:#1F2328;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--warn)"></i>软链与插件重复</span>
+      ${agents.some(a => a.id === 'shared') ? `<span><i style="background:${agentColor('shared')}"></i>共用 = ${esc(SHARED_NOTE)}</span>` : ''}
     </div>`;
 }
+
+/* ---------------------------------------------------------------- render: first run */
+function renderTakeover() {
+  const { moves, dead, lost, stays } = D.takeover;
+  const card = (title, note, rows) => rows.length ? `<section class="card">
+    <div class="card-head"><h2>${title}</h2><p>${note}</p></div>
+    <div>${rows.join('')}</div></section>` : '';
+  const row = (name, line, pill = '') => `<div class="up-row"><div><div class="t"><span class="nm">${esc(name)}</span>${pill}</div><div class="d">${esc(line)}</div></div></div>`;
+  $('#main').innerHTML = `<div class="takeover-col">
+    <div class="page-head keep"><div class="grow">
+      <h1>先确认要整理哪些 skill</h1>
+      <p>现在还没有改动任何文件。看完下面的清单，点最下面的按钮才会开始。</p>
+    </div></div>
+    ${card(`有 ${lost.length} 条快捷方式找不到源文件夹`, '可能是 ~/skill-sources 被移走了。如果是，请先放回去，再刷新这个页面。', lost.map(x => row(x.name, `${x.path} → ${x.target}`, '<span class="pill rm">源不见了</span>')))}
+    ${card(`会搬进 ~/skill-sources 的 ${moves.length} 个`, '原处会留一条快捷方式，正在用它们的工具照常能用。', moves.map(m => row(m.name, `${m.from} → ${m.to}`, m.replaces ? '<span class="pill mine">已有同名的，旧的那份进回收站</span>' : '')))}
+    ${card(`会清掉的 ${dead.length} 条失效快捷方式`, '它们指向的文件夹已经不存在，留着没有作用。', dead.map(x => row(x.name, `${x.path} → ${x.target}`)))}
+    ${card(`留在原处不动的 ${stays.length} 个`, '你手动放进各工具文件夹的。以后可以在「待处理」里决定要不要收进来。', stays.map(x => row(x.name, x.path)))}
+    <div class="takeover-go">
+      <button type="button" class="btn btn-brand" data-takeover ${busy ? 'disabled' : ''}>确认，开始整理</button>
+      <span>不想继续的话，直接关掉页面就行。</span>
+    </div></div>`;
+}
+$('#main').addEventListener('click', e => {
+  if (!e.target.closest('[data-takeover]')) return;
+  const names = D.takeover.moves.map(m => m.name);
+  withProgress('正在整理…', '搬进 ~/skill-sources，并在原处留下快捷方式', '整理失败', async () => {
+    await postJson('/api/takeover', { names });
+    toast('整理好了');
+  }).then(load);
+});
 
 /* ---------------------------------------------------------------- render: inbox */
 function updatesCardHtml() {
@@ -2392,7 +2425,7 @@ function healthCardHtml() {
   allIssues.forEach(it => {
     if (it.name && (it.kind === 'native' || it.kind === 'external')) sameNameCounts[it.name] = (sameNameCounts[it.name] || 0) + 1;
   });
-  const adoptable = allIssues.filter(it => it.kind === 'staging' && !it.isSymlink && it.hasSkillMd).length;
+  const adoptable = allIssues.filter(it => it.kind === 'staging' && it.hasSkillMd).length;
   const safeRelink = allIssues.filter(it => (it.kind === 'native' && it.inCatalog && it.sameAsCatalog === true) || (it.kind === 'external' && it.inCatalog)).length;
   const dis = busy ? 'disabled' : '';
   const btns = [`<button type="button" class="btn" id="refreshDoctorBtn" ${dis}>重新检查</button>`];
@@ -2569,6 +2602,8 @@ function syncInert() {
 
 function render() {
   if (!D) return;
+  document.body.classList.toggle('takeover', !!D.takeover);
+  if (D.takeover) { renderTakeover(); return; }
   const ref = focusRef() || keptFocus;
   prunePending();
   const scrolls = ['#main', '#side', '#drawer'].map(q => [$(q), $(q).scrollTop, $(q).scrollLeft]);
@@ -2604,6 +2639,7 @@ async function load() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.status);
     D = data;
+    if (D.takeover) { render(); return; }
     // nothing enabled anywhere yet: start with every column on, and keep them after the first switch
     if (!D.agents.some(a => (a.enabled || []).length)) D.agents.forEach(a => { if (!(a.id in railVisibility)) setAgentVisible(a.id, true); });
     render();
@@ -2619,8 +2655,10 @@ async function load() {
 let refreshing = false;
 async function refreshQuietly() {
   if (!D || busy || IM || PV || refreshing || document.hidden) return;
-  loadBackup(true);
-  autoCheckUpdates();
+  if (!D.takeover) {
+    loadBackup(true);
+    autoCheckUpdates();
+  }
   refreshing = true;
   const before = D;
   try {

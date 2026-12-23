@@ -51,10 +51,12 @@ git clone https://github.com/greek-zzf/skillctl.git $HOME\skillctl
 
 启动后浏览器会自动打开 <http://127.0.0.1:8765>。
 
-**第一次打开时，已有的 skill 会这样处理：**
+**第一次打开时，会先列出要整理哪些 skill。你点确认之前，不会改动任何文件：**
 
-- 用 `npx skills add -g` 装的，会从 `~/.agents/skills` 移到 `~/skill-sources/vendor/` 统一管理，原来启用它的工具照常能用。
+- 用 `npx skills add -g` 装的，会从 `~/.agents/skills` 移到 `~/skill-sources/vendor/` 统一管理，原处留一条快捷方式，原来能用它的工具照常能用。
 - 你手动放进各工具文件夹的，会留在原地不动，并列在「待处理」里，由你决定要不要收进来。
+
+没有需要整理的，就直接进入面板。确认过一次之后，新装的 skill 会自动收进来，不再询问。
 
 ## 问题和解决办法
 
@@ -69,6 +71,8 @@ git clone https://github.com/greek-zzf/skillctl.git $HOME\skillctl
         ↑                 ↑
 ~/.claude/skills/…   ~/.cursor/skills/…  ← 快捷方式
 ```
+
+**「共用」这一列是什么？** 它对应 `~/.agents/skills`。Codex、Cursor、Grok、Gemini CLI 等会直接读取这个文件夹，所以这一列开了，就对它们都生效。只想给其中一个工具用的，请关掉「共用」，只开那个工具自己的列。
 
 ### 2. 记不清哪个工具开了哪些
 
@@ -141,6 +145,8 @@ Fork 会复制一份到 `mine/`，所有工具自动改用你的这份，之后�
 被替换的那份会先备份到回收站，不会直接删除。
 
 处理完或手动装了新 skill 后，点「重新检查」，会重新整理一遍。
+
+如果显示「源不见了」，说明 `~/skill-sources` 里的那个文件夹被移走或删掉了。它的开关会一直保留，放回去就恢复；确定不要了，点「从清单移除」。
 
 ### 8. ChatGPT 和 Claude 桌面版要手动上传
 
@@ -218,12 +224,15 @@ skillctl doctor       # 健康检查
 skillctl pack <工具>   # 打包 zip，工具填 chatgpt 或 claude-desktop
 ```
 
+第一次运行会改动文件的命令时，会先列出清单并等你确认。在脚本里使用，请加上 `--yes`。
+
 ## 文件都放在哪
 
 | 位置 | 内容 |
 | --- | --- |
 | `~/skill-sources/mine/` | 你自己写的，或 Fork 来的 skill。同名时优先用这里的 |
 | `~/skill-sources/vendor/` | 开源 skill |
+| `~/.agents/skills/` | 多个工具共用的文件夹，里面放快捷方式。`npx skills` 新装的也会先放到这里 |
 | `~/skill-sources/_hub/state.json` | 每个工具启用了哪些 |
 | `~/skill-sources/_hub/trash/` | 回收站 |
 | `~/skill-sources/_hub/dist/` | 打包好的 zip |
