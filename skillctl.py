@@ -25,7 +25,7 @@ Shared:  ~/.agents/skills is read directly by Codex, Cursor and others, so it ge
 
 The first run lists what it will move and waits for a yes; --yes answers it in advance.
 """
-import atexit, base64, difflib, functools, hashlib, json, os, platform, re, secrets, shutil, socketserver, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, webbrowser, zipfile
+import atexit, base64, difflib, functools, hashlib, json, os, platform, re, secrets, shlex, shutil, socketserver, stat, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, uuid, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import defaultdict
 from contextlib import contextmanager
@@ -164,6 +164,7 @@ STAGING = f'{H}/.agents/skills'          # where `npx skills add -g` installs, a
 SHARED = 'shared'                        # that folder as a column of its own
 LOCK = f'{H}/.agents/.skill-lock.json'
 PORT = 8765
+APP_PORT = 8766                          # of the Mac app, so that it gets along with a panel in the browser
 
 # Known AI tools: label + candidate skill dirs (checked locally; first existing wins).
 # Empty candidates = upload-only (no local symlink dir).
@@ -4406,14 +4407,54 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def ui():
-    url = f'http://127.0.0.1:{PORT}'
+def _shell_environment():
+    """A Mac app does not get what your shell sets up: where git and npx are, or which proxy leads to GitHub."""
+    mark = secrets.token_hex(8)
+    code = f'import json, os; print("{mark}" + json.dumps(dict(os.environ)) + "{mark}")'
+    cmd = [os.environ.get('SHELL') or '/bin/zsh', '-ilc', f'{shlex.quote(sys.executable)} -I -c {shlex.quote(code)}']
     try:
-        srv = Server(('127.0.0.1', PORT), Handler)
+        out = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=6, start_new_session=True).stdout
+    except subprocess.TimeoutExpired as e:   # something that the shell started goes on running
+        out = e.stdout or b''
     except OSError:
-        sys.exit(f'端口 {PORT} 已被占用。如果 skillctl 已经在运行，直接打开 {url} 即可')
-    print(f'Skill 管理面板: {url}   (Ctrl+C 退出)')
-    if '--no-open' not in sys.argv:
+        out = b''
+    try:
+        found = json.loads(out.split(mark.encode())[1])
+    except (IndexError, ValueError):
+        found = {}
+    os.environ.update({k: v for k, v in found.items() if k not in ('PWD', 'OLDPWD', 'SHLVL', '_')})
+    path = os.environ.get('PATH', '').split(os.pathsep)
+    path += [p for p in ('/opt/homebrew/bin', '/usr/local/bin', f'{H}/.local/bin') if p not in path]
+    os.environ['PATH'] = os.pathsep.join(path)
+
+
+def _stop_with_app(stdin):
+    """The Mac app holds our stdin open. When it is gone, even by a crash, finish what is being done and stop."""
+    while os.read(stdin, 1024):
+        pass
+    _BACKUP_LOCK.acquire(timeout=600)
+    _STATE_LOCK.acquire(timeout=600)
+    os._exit(0)
+
+
+def ui():
+    app = '--app' in sys.argv   # started by the Mac app (mac/main.swift), which shows the panel in a window of its own
+    if app:
+        stdin = os.dup(0)
+        os.dup2(os.open(os.devnull, os.O_RDONLY), 0)   # git and npx must not wait for an answer there
+        threading.Thread(target=_stop_with_app, args=(stdin,), daemon=True).start()
+        _shell_environment()
+    for port in (APP_PORT, 0) if app else (PORT,):
+        try:
+            srv = Server(('127.0.0.1', port), Handler)
+            break
+        except OSError:
+            if not app:
+                sys.exit(f'端口 {PORT} 已被占用。如果 skillctl 已经在运行，直接打开 http://127.0.0.1:{PORT} 即可')
+    url = f'http://127.0.0.1:{srv.server_port}'
+    print(f'Skill 管理面板: {url}' + ('' if app else '   (Ctrl+C 退出)'), flush=True)
+    if not app and '--no-open' not in sys.argv:
         _open_url(url)
     try:
         srv.serve_forever()

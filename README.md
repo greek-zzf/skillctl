@@ -33,6 +33,23 @@ Claude Code、Cursor、Codex、Antigravity、Grok……每个工具都有自己�
 
 ## 快速开始
 
+### Mac 软件：下载就能用
+
+1. 下载 [skillctl-mac.zip](https://github.com/greek-zzf/skillctl/releases/latest/download/skillctl-mac.zip)，双击解压。
+2. 把 `skillctl.app` 拖进“应用程序”文件夹，双击打开。
+
+![Mac 软件：有自己的窗口、菜单和图标](docs/images/mac-app.png)
+
+需要 macOS 13 或更新的系统，Apple 芯片和 Intel 都能用，不用装 Python。
+
+**第一次打开时，系统会说无法验证它是否安全**，因为它没有购买苹果的开发者签名。点“完成”，再打开“系统设置 → 隐私与安全性”，往下找到 skillctl，点“仍要打开”，再输入开机密码。只需要这样做一次。不要点“移到废纸篓”。
+
+从 GitHub 安装、检查更新和同步要用到 `git`。Mac 上还没装过的话，系统会弹窗问你要不要装，点“安装”就行。
+
+软件和下面的命令行用的是同一份 `~/skill-sources`，可以换着用。
+
+### 命令行
+
 需要 `git` 和 Python 3.9 以上，支持 macOS、Windows 和 Linux。
 
 **macOS / Linux**
@@ -57,7 +74,9 @@ git clone https://github.com/greek-zzf/skillctl.git $HOME\skillctl
 
 启动后浏览器会自动打开 <http://127.0.0.1:8765>。
 
-**第一次打开时，会先列出要整理哪些 skill。你点确认之前，不会改动任何文件：**
+### 第一次打开
+
+会先列出要整理哪些 skill。**你点确认之前，不会改动任何文件：**
 
 - 用 `npx skills add -g` 装的，会从 `~/.agents/skills` 移到 `~/skill-sources/vendor/` 统一管理，原处留一条快捷方式，原来能用它的工具照常能用。
 - 你手动放进各工具文件夹的，会留在原地不动，列在「待处理」页里，可以批量收进来。
