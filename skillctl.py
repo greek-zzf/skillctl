@@ -2244,10 +2244,12 @@ def _perform_updates(log, report, targets, to_remove, rev=None):
         if rev and upstream != rev:
             raise ValueError('上游刚刚又有了新的提交，请重新查看改动')
         log.append(f'更新 {pack}…')
-        old = _git(pack_dir, 'rev-parse', 'HEAD').stdout.strip()
+        old, gone = _git(pack_dir, 'rev-parse', 'HEAD').stdout.strip(), _pack_edits(pack_dir)['gone']
         try:
             r = _git(pack_dir, 'merge', '--ff-only', upstream or '@{u}', timeout=120)
             if r.returncode == 0:
+                for d in gone:   # git brings a skill back that you deleted, if its author changed it
+                    _rmtree(f'{pack_dir}/{d}')
                 updated.extend(skill_names)
                 new = _git(pack_dir, 'rev-parse', 'HEAD').stdout.strip()
                 if old and old != new:
@@ -2459,11 +2461,11 @@ BACKUP_CFG = f'{HUB}/backup.json'    # {url, branch, at, units, cells, notes}: t
 BACKUP_META = 'skillctl.json'
 BACKUP_SKIP = {'.git', 'node_modules', '__pycache__', '.venv', '.DS_Store', 'Thumbs.db', '__MACOSX'}
 BACKUP_MAX_FILE = 50 * 1024 * 1024
-BACKUP_README = """# skillctl 备份
+BACKUP_README = """# skillctl 同步
 
-由 [skillctl](https://github.com/greek-zzf/skillctl) 自动维护，用来备份和在多台电脑之间同步 skill。
+由 [skillctl](https://github.com/greek-zzf/skillctl) 自动维护，让几台电脑的 skill 保持一样。
 
-请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份」页，填入这个仓库的地址。
+请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「同步」页，填入这个仓库的地址。
 """
 SECRET_FILE = re.compile(r'(\.env(\.(?!example$|sample$|template$).+)?|.*\.(pem|key|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519)|\.netrc|\.npmrc|credentials\.json)', re.I)
 SECRET_KINDS = [(kind, re.compile(rx)) for kind, rx in (
@@ -2566,13 +2568,47 @@ def _scan_secrets(data):
     return sorted(found, key=lambda x: x['line'])
 
 
-def _unit_files(root, skip=()):
-    """({relative path: full path}, [[path, why it is left out]]) for one unit. `skip`: files the user keeps here."""
+# A unit is what is compared and moved as a whole: a skill ('mine/x', or 'vendor/set/x' inside a set), what else lies in
+# a set ('vendor/set/.'), or a repository of somebody else ('vendor/pack'), of which only address and version are kept.
+def _skill_dirs(root):
+    """The skills in a folder, as the catalog finds them: [''] if it is one itself, else paths below it."""
+    if os.path.isfile(f'{root}/SKILL.md'):
+        return ['']
+    out = []
+    for cur, dirs, names in os.walk(root):
+        if cur != root and 'SKILL.md' in names:
+            out.append(_fwd(os.path.relpath(cur, root)))
+            dirs[:] = []
+            continue
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in BACKUP_SKIP)
+        if cur.count(os.sep) - root.count(os.sep) > 3:
+            dirs[:] = []
+    return out
+
+
+def _unit_at(key, there=False):
+    base, name = key.split('/', 1)
+    return f'{f"{BACKUP}/{base}" if there else MINE if base == "mine" else VENDOR}/{name}'.removesuffix('/.')
+
+
+def _in_unit(key, rel=''):
+    return f'{key.removesuffix("/.")}/{rel}'
+
+
+def _files_of(key, there=False, skip=()):
+    root = _unit_at(key, there)
+    return _unit_files(root, skip, _skill_dirs(root) if key.endswith('/.') else ())
+
+
+def _unit_files(root, skip=(), without=()):
+    """({relative path: full path}, [[path, why it is left out]]) for one unit.
+
+    `skip`: files the user keeps on this computer. `without`: folders below that are units of their own."""
     files, skipped = {}, []
     for cur, dirs, names in os.walk(root):
         keep = []
         for d in sorted(dirs):
-            if d in BACKUP_SKIP:
+            if d in BACKUP_SKIP or (without and _fwd(os.path.relpath(os.path.join(cur, d), root)) in without):
                 continue
             if _is_link(os.path.join(cur, d)):
                 skipped.append([_fwd(os.path.relpath(os.path.join(cur, d), root)), '是快捷方式'])
@@ -2600,13 +2636,43 @@ def _read_bytes(p):
 
 
 def _skip_in(cfg, key):
-    return {p[len(key) + 1:] for p in cfg.get('skip') or [] if p.startswith(f'{key}/')}
+    return {p[len(_in_unit(key)):] for p in cfg.get('skip') or [] if p.startswith(_in_unit(key))}
 
 
-def _units(mine, vendor, packs=None, cfg=None, allowed=()):
-    """({'mine/x': 'sha:…' | 'vendor/x': 'git:<url>'}, skipped, {'mine/x': [files that seem to hold a key]})."""
+SHA = re.compile(r'[0-9a-f]{40}')
+
+
+def _pack_value(url, commit):
+    return f'git:{url} {commit}' if commit and SHA.fullmatch(commit) else f'git:{url}'
+
+
+def _pack_parts(value):
+    """(address, commit or '') of a repository, else (None, '')."""
+    url, _, commit = value[4:].partition(' ') if (value or '').startswith('git:') else (None, '', '')
+    return url, commit
+
+
+def _pack_url(root):
+    url = _git(root, 'config', '--get', 'remote.origin.url').stdout.strip()
+    url = re.sub(r'^(https?://)[^/@]*@', r'\1', url)
+    return url if GIT_URL.fullmatch(url) else None
+
+
+def _files_value(files, look=lambda *_: None):
+    h = hashlib.sha256()
+    for rel, p in sorted(files.items()):
+        data = _read_bytes(p)
+        digest = hashlib.sha256(data).digest()
+        h.update(rel.encode() + b'\0' + digest)
+        look(rel, data, digest)
+    return f'sha:{h.hexdigest()}'
+
+
+def _units(there=False, meta=None, cfg=None, allowed=()):
+    """({unit: 'sha:…' | 'git:<url> <commit>'}, skipped, {unit: [files that seem to hold a key]}) here or in the backup."""
     units, skipped, risky = {}, [], {}
-    for base, top in (('mine', mine), ('vendor', vendor)):
+    for base in ('mine', 'vendor'):
+        top = _unit_at(f'{base}/.', there)
         for n in sorted(os.listdir(top)) if os.path.isdir(top) else []:
             root, key = f'{top}/{n}', f'{base}/{n}'
             if n.startswith('.') or n in BACKUP_SKIP or not os.path.isdir(root):
@@ -2614,33 +2680,91 @@ def _units(mine, vendor, packs=None, cfg=None, allowed=()):
             if _is_link(root):
                 skipped.append([key, '是快捷方式'])
                 continue
-            if base == 'vendor' and packs is None and os.path.isdir(f'{root}/.git'):
-                url = _git(root, 'config', '--get', 'remote.origin.url').stdout.strip()
-                url = re.sub(r'^(https?://)[^/@]*@', r'\1', url)
-                if GIT_URL.fullmatch(url):
-                    units[key] = f'git:{url}'
+            if base == 'vendor' and not there and os.path.isdir(f'{root}/.git'):
+                url = _pack_url(root)
+                if url:
+                    units[key] = _pack_value(url, _pack_commit(root))
                     continue
-            files, left_out = _unit_files(root, _skip_in(cfg or {}, key))
-            skipped += [[f'{key}/{rel}', why] for rel, why in left_out]
-            h = hashlib.sha256()
-            for rel, p in sorted(files.items()):
-                data = _read_bytes(p)
-                digest = hashlib.sha256(data).digest()
-                h.update(rel.encode() + b'\0' + digest)
-                found = _secrets(data, allowed, digest)
-                if found:
-                    risky.setdefault(key, []).append({'path': f'{key}/{rel}', 'found': found})
-            if files:
-                units[key] = f'sha:{h.hexdigest()}'
-    for n, url in (packs or {}).items():
+            inner = _skill_dirs(root)
+            for unit in [key] if inner in ([], ['']) else [*(f'{key}/{rel}' for rel in inner), f'{key}/.']:
+                files, left_out = _files_of(unit, there, _skip_in(cfg or {}, unit))
+                skipped += [[_in_unit(unit, rel), why] for rel, why in left_out]
+                def look(rel, data, digest):
+                    found = _secrets(data, allowed, digest)
+                    if found:
+                        risky.setdefault(unit, []).append({'key': unit, 'path': _in_unit(unit, rel), 'found': found})
+                if files:
+                    units[unit] = _files_value(files, look)
+    commits = (meta or {}).get('commits') or {}
+    for n, url in ((meta or {}).get('packs') or {}).items():
         if _safe_entry_name(n) and not n.startswith('.') and isinstance(url, str) and GIT_URL.fullmatch(url):
-            units[f'vendor/{n}'] = f'git:{url}'
+            units[f'vendor/{n}'] = _pack_value(url, commits.get(n) if isinstance(commits.get(n), str) else '')
     return units, skipped, risky
+
+
+def _own_commits(root):
+    """How many commits of the user are only here. (Others can be too: an author may rewrite the history.)"""
+    me = _git(root, 'var', 'GIT_COMMITTER_IDENT').stdout.rpartition('>')[0].rpartition('<')[2]
+    return _git(root, 'log', '--format=%ce', 'HEAD', '--not', '--remotes').stdout.split('\n').count(me) if me else 0
+
+
+def _pack_commit(root):
+    """The version of somebody else's repository that is used here, as others can get it."""
+    if _own_commits(root):
+        return _git(root, 'merge-base', 'HEAD', _git_upstream_rev(root) or 'HEAD').stdout.strip()
+    return _git(root, 'rev-parse', 'HEAD').stdout.strip()
+
+
+def _pack_edits(root):
+    """What was changed inside somebody else's repository, of which only address and version travel:
+    {skills: {folder: [files]}, gone: [folders of deleted skills], other: [files], extra: [new files], commits: own ones}."""
+    status = _git(root, '-c', 'core.fileMode=false', 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all').stdout
+    lines = [x for x in status.split('\0') if x and not set(x[3:].split('/')) & BACKUP_SKIP]
+    gone = [d for x in lines for d, _, f in [x[3:].rpartition('/')] if d and f == 'SKILL.md' and not os.path.isdir(f'{root}/{d}')]
+    out, dirs = {'skills': {}, 'gone': sorted(gone), 'other': [], 'extra': [], 'commits': _own_commits(root)}, _skill_dirs(root)
+    for x in lines:
+        rel = x[3:]
+        home = next((d for d in dirs if not d or rel.startswith(f'{d}/')), None)
+        if home is not None:
+            out['skills'].setdefault(home, []).append(rel)
+        elif not any(rel.startswith(f'{d}/') for d in gone):
+            out['extra' if x.startswith('??') else 'other'].append(rel)
+    return out
+
+
+def _has_commit(root, commit):
+    return _git(root, 'cat-file', '-e', f'{commit}^{{commit}}').returncode == 0
+
+
+def _commit_day(root, commit):
+    return _git(root, 'show', '-s', '--format=%cs', commit).stdout.strip() if _has_commit(root, commit) else ''
+
+
+def _newer_pack(root, mine, theirs):
+    """Two versions of one repository: 'here' or 'there' has the later one, None if neither builds on the other."""
+    if not (_has_commit(root, mine) and _has_commit(root, theirs)):
+        return None
+    after = lambda a, b: _git(root, 'merge-base', '--is-ancestor', b, a).returncode == 0
+    return 'here' if after(mine, theirs) else 'there' if after(theirs, mine) else None
 
 
 def _backup_cfg():
     cfg = _read_json_safe(BACKUP_CFG)
     return cfg if cfg.get('url') and os.path.isdir(f'{BACKUP}/.git') else None
+
+
+def _plain_path(rel):
+    return all(_safe_entry_name(p) and not p.startswith('.') for p in rel.split('/'))
+
+
+def _dropped(packs):
+    """{(pack, folder)}: skills that were deleted out of somebody else's repository."""
+    return {(k.split('/', 1)[1], d) for k, e in packs.items() for d in e['gone'] if _plain_path(d)}
+
+
+def _dropped_in(meta):
+    return {(n, d) for n, x in (meta.get('dropped') or {}).items() if _safe_entry_name(n) and isinstance(x, list)
+            for d in x if isinstance(d, str) and _plain_path(d)}
 
 
 def _cells(state):
@@ -2667,6 +2791,13 @@ def _backup_fetch(cfg):
             _backup_git('update-ref', '-d', 'refs/heads/sync')
             _backup_git('read-tree', '--empty')
         _backup_git('clean', '-ffdxq')
+    for n, commit in (_read_json_safe(f'{BACKUP}/{BACKUP_META}').get('commits') or {}).items():
+        root = f'{VENDOR}/{n}'
+        if _safe_entry_name(n) and os.path.isdir(f'{root}/.git') and SHA.fullmatch(str(commit)) and not _has_commit(root, commit):
+            try:
+                _git(root, 'fetch', '--quiet', timeout=90)
+            except subprocess.TimeoutExpired:
+                pass   # it is asked about, or tried again when it is taken
 
 
 def _backup_rev():
@@ -2679,14 +2810,31 @@ def _backup_rev():
 def _backup_plan(cfg):
     meta = _read_json_safe(f'{BACKUP}/{BACKUP_META}')
     allowed = {x for d in (cfg, meta) for x in d.get('allowed') or [] if isinstance(x, str)}
-    here, skipped, risky = _units(MINE, VENDOR, cfg=cfg, allowed=allowed)
-    there, _, leaked = _units(f'{BACKUP}/mine', f'{BACKUP}/vendor', meta.get('packs') or {}, allowed=allowed)
+    here, skipped, risky = _units(cfg=cfg, allowed=allowed)
+    there, _, leaked = _units(True, meta, allowed=allowed)
     base = cfg.get('units') or {}
+    for key, v in there.items():   # an older skillctl on the other computer leaves the version out: then it says nothing about it
+        if _pack_parts(v)[0] and not _pack_parts(v)[1] and _pack_parts(base.get(key))[0] == _pack_parts(v)[0]:
+            there[key] = base[key]
+    for key in set(base) - set(here) - set(there):   # up to now a set was compared as a whole: carry on from there
+        for units, side in ((there, True), (here, False)):
+            inner = {k: v for k, v in units.items() if k.startswith(f'{key}/')}
+            if inner and _files_value(_files_of(key, side, _skip_in(cfg, key))[0]) == base[key]:
+                base = {**base, **inner}
+                break
+    versions, packs = {}, {k: _pack_edits(_unit_at(k)) for k, v in here.items() if _pack_parts(v)[0]}
     up, down, conflicts = [], [], []
     for key in sorted(set(here) | set(there)):
         l, r, b = here.get(key), there.get(key), base.get(key)
         if l == r:
             continue
+        (url, mine), (their_url, theirs) = _pack_parts(l), _pack_parts(r)
+        if url and url == their_url:
+            root = _unit_at(key)
+            versions[key] = {'here': [mine[:7], _commit_day(root, mine)], 'there': [theirs[:7], theirs and _commit_day(root, theirs)]}
+            if l != b and r != b:   # both were updated: the later version wins
+                later = _newer_pack(root, mine, theirs) if theirs else 'here'
+                b = {'here': r, 'there': l}.get(later, b)
         if l == b:
             down.append({'key': key, 'what': 'add' if l is None else 'delete' if r is None else 'change'})
         elif r == b:
@@ -2700,6 +2848,19 @@ def _backup_plan(cfg):
                     pass
             conflicts.append({'key': key, 'here': 'deleted' if l is None else 'changed',
                               'there': 'deleted' if r is None else 'changed', 'who': who})
+    for x in up + down + conflicts:
+        if x['key'] in versions:
+            x['version'] = versions[x['key']]
+    # skills deleted out of somebody else's repository are deleted on the other computer too
+    mine_gone, base_gone = _dropped(packs), _dropped_in(cfg)
+    their_gone = _dropped_in(meta) if 'dropped' in meta else base_gone
+    dropped = (their_gone | (mine_gone - base_gone)) - (base_gone - mine_gone)
+    for old, rows in ((their_gone, up), (mine_gone, down)):
+        for n, d in sorted(dropped ^ old):
+            url, commit = _pack_parts(here.get(f'vendor/{n}'))
+            if url and _git(_unit_at(f'vendor/{n}'), 'cat-file', '-e', f'{commit}:{d}/SKILL.md').returncode == 0:
+                rows.append({'key': f'vendor/{n}/{d}', 'what': 'delete' if (n, d) in dropped else 'add', 'inPack': n})
+    edited = [{'key': k, **e} for k, e in packs.items() if e['skills'] or e['other'] or e['commits']]
     # Nothing is sent that seems to hold a key. The whole skill waits: with one file missing it would be broken elsewhere.
     held = [{'key': x['key'], 'files': risky[x['key']]} for x in up if x['key'] in risky]
     up = [x for x in up if x['key'] not in risky]
@@ -2710,8 +2871,8 @@ def _backup_plan(cfg):
     # the switches of a skill that is not there yet wait with it
     absent = set()
     for x in held:
-        arrived = {os.path.basename(cur) for cur, _, names in os.walk(f'{BACKUP}/{x["key"]}') if 'SKILL.md' in names}
-        absent |= {n for n, v in catalog().items() if _is_under(v['path'], f'{STORE}/{x["key"]}')} - arrived
+        if x['key'] not in there and not x['key'].endswith('/.'):
+            absent |= {n for n, v in catalog().items() if _is_under(v['path'], _unit_at(x['key']))}
     waiting = {c for c in mine_cells if c[1] in absent}
     mine_cells, base_cells = mine_cells - waiting, base_cells - waiting
     remote_cells = {(a, n) for a, names in (meta.get('agents') or {}).items() if isinstance(names, list)
@@ -2730,14 +2891,14 @@ def _backup_plan(cfg):
         'rev': _backup_rev(), 'up': up, 'down': down, 'conflicts': conflicts,
         'switchUp': sorted([*label(c), c in merged] for c in merged ^ remote_cells),
         'switchDown': sorted([*label(c), c in merged] for c in merged ^ mine_cells if c[0] in agents),
-        'skipped': skipped, 'held': held, 'leaked': [f for files in leaked.values() for f in files],
+        'skipped': skipped, 'edited': edited, 'held': held, 'leaked': [f for files in leaked.values() for f in files],
         'notesUp': differ(their_notes), 'notesDown': differ(my_notes),
-        'here': here, 'there': there, 'cells': merged, 'waiting': waiting, 'meta': meta, 'notes': notes, 'allowed': allowed,
+        'here': here, 'there': there, 'cells': merged, 'dropped': dropped, 'waiting': waiting, 'meta': meta, 'notes': notes, 'allowed': allowed,
     }
 
 
 def _public_plan(cfg, plan):
-    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown', 'skipped', 'held', 'leaked')
+    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown', 'skipped', 'edited', 'held', 'leaked')
     return {'connected': True, 'url': cfg['url'], 'at': cfg.get('at'), 'checkedAt': time.time(),
             **{k: plan[k] for k in keep}}
 
@@ -2786,7 +2947,7 @@ def backup_connect(raw_url, accept_unknown=False):
             strange = [n for n in os.listdir(BACKUP) if not n.startswith('.')
                        and not re.match(r'(README|LICENSE)', n, re.I)]
             if strange and not os.path.isfile(f'{BACKUP}/{BACKUP_META}'):
-                raise ValueError('这个仓库里已经有别的内容。请新建一个空的私有仓库专门用来备份')
+                raise ValueError('这个仓库里已经有别的内容。请新建一个空的私有仓库专门用来同步')
         except ValueError:
             backup_disconnect()
             raise
@@ -2808,7 +2969,7 @@ def backup_secret(path, do):
     with _BACKUP_LOCK:
         cfg = _backup_cfg()
         if not cfg:
-            raise ValueError('还没有连接备份仓库')
+            raise ValueError('还没有连接同步仓库')
         with state_lock():
             plan = _backup_plan(cfg)
             waiting = {f['path']: f for x in plan['held'] for f in x['files']}
@@ -2831,9 +2992,32 @@ def backup_secret(path, do):
             return _public_plan(cfg, _backup_plan(cfg))
 
 
-def _write_unit(files, dst, skip=()):
-    """Make dst hold exactly `files`. Things we never back up (.git, .env, links…) stay as they are."""
-    old = _unit_files(dst, skip)[0] if os.path.isdir(dst) else {}
+@locked
+def keep_edits(key):
+    """Changes made inside somebody else's repository become skills of your own, which travel like all others.
+    The repository goes back to what its author published, so it can be updated again."""
+    root = _unit_at(str(key))
+    if not re.fullmatch(r'vendor/[^/]+', str(key)) or not os.path.isdir(f'{root}/.git'):
+        raise ValueError('找不到这个仓库')
+    dirs, log = _pack_edits(root)['skills'], []
+    if not dirs:
+        raise ValueError('里面没有改过的 skill，请重新看一眼')
+    for d in dirs:
+        src, name = f'{root}/{d}'.rstrip('/'), os.path.basename(d or root)
+        mine = os.path.lexists(f'{MINE}/{name}')   # an own one stays as it is, this one can then be found in the trash
+        os.makedirs(MINE, exist_ok=True)
+        shutil.copytree(src, _trash_slot(src) if mine else f'{MINE}/{name}', symlinks=not (mine and IS_WIN),
+                        ignore=shutil.ignore_patterns('.git'))
+        log.append(f'{name}：' + ('你已经有一份自己的，这里改过的放进了回收站' if mine else '改过的这份放进了“自己写的”'))
+        for args in (['reset', '-q', '--'], ['checkout', '-q', 'HEAD', '--'], ['clean', '-fdq', '--']):
+            _git(root, *args, d or '.')   # for a skill that the author does not have, only the last one does something
+    return log + sync()
+
+
+def _write_unit(files, dst, skip=(), rest=False):
+    """Make dst hold exactly `files`. Things we never back up (.git, .env, links…) stay as they are.
+    `rest`: only what lies next to the skills of a set."""
+    old = _unit_files(dst, skip, _skill_dirs(dst) if rest else ())[0] if os.path.isdir(dst) else {}
     files = {rel: src for rel, src in files.items() if rel not in skip}
     for rel in set(old) - set(files):
         os.remove(old[rel])
@@ -2858,38 +3042,115 @@ def _write_unit(files, dst, skip=()):
         _retry_busy(os.replace, tmp, target)
 
 
+def _drop_empty_above(path, top):
+    parent = os.path.dirname(path)
+    while os.path.normpath(parent) != os.path.normpath(top) and os.path.isdir(parent) and not os.listdir(parent):
+        os.rmdir(parent)
+        parent = os.path.dirname(parent)
+
+
+def _keep_files(dst, files):
+    """Put a copy of some files into the trash, under a name of their own: brought back, they must not replace the folder."""
+    slot = _trash_slot(f'{dst}-旧文件') if files else ''
+    for rel, p in files.items():
+        os.makedirs(os.path.dirname(f'{slot}/{rel}'), exist_ok=True)
+        shutil.copy2(p, f'{slot}/{rel}')
+
+
+def _take_pack(dst, url, commit, log, key):
+    """Somebody else's repository, in the version the other computer has."""
+    def bring():
+        for more in ([], ['origin', commit]):   # the second: it is on none of the branches any more
+            if commit and not _has_commit(dst, commit):
+                _git(dst, 'fetch', '-q', *more, timeout=300)
+        return not commit or _has_commit(dst, commit)
+
+    name = os.path.basename(dst)
+    if os.path.isdir(f'{dst}/.git') and _pack_url(dst) == url:
+        e, old = _pack_edits(dst), _git(dst, 'rev-parse', 'HEAD').stdout.strip()
+        if e['commits']:
+            raise ValueError('里面有你自己的提交，推送之后再同步')
+        if e['skills']:
+            raise ValueError('你直接改过里面的 skill，先点“留一份自己改”，再同步一次')
+        if not bring():
+            raise ValueError('没下载到另一台电脑用的那个版本，下次同步会再试')
+        in_the_way = [rel for rel in e['extra'] if _git(dst, 'cat-file', '-e', f'{commit}:{rel}').returncode == 0]
+        _keep_files(dst, {rel: f'{dst}/{rel}' for rel in e['other'] + in_the_way if os.path.isfile(f'{dst}/{rel}')})
+        _backup_git('reset', '-q', '--hard', commit, cwd=dst, exact=False)
+        for d in e['gone']:
+            _rmtree(f'{dst}/{d}')
+        _git(dst, 'update-ref', KEEP_REF, old)
+        s = load_state()   # so that it can go back here like after an update
+        s.setdefault('previous', {})[f'pack:{name}'] = {'from': old, 'to': commit, 'names': _vendor_git_packs().get(dst, []),
+                                                        'at': time.strftime('%Y-%m-%d %H:%M'), 'agents': {}}
+        save_state(s)
+        log.append(f'{key}：换成了另一台电脑用的版本')
+        return
+    tmp = f'{VENDOR}/.skillctl-clone'
+    if os.path.isdir(tmp):
+        _rmtree(tmp)
+    os.makedirs(VENDOR, exist_ok=True)
+    _backup_git('clone', '-q', '--', url, tmp, cwd=VENDOR, timeout=300, exact=False)
+    if os.path.lexists(dst):
+        trash(dst)
+    _move(tmp, dst)
+    if not bring():
+        log.append(f'{key}：已下载。另一台电脑用的那个版本已经找不到了，这里用的是最新版')
+        return
+    if commit:
+        _backup_git('reset', '-q', '--hard', commit, cwd=dst, exact=False)
+    log.append(f'{key}：已下载')
+
+
+def _drop_from_packs(dropped, before, log):
+    """Delete the skills that the other computer deleted out of a repository, and bring back those it brought back."""
+    for d in _vendor_git_packs():
+        gone, want, n = set(_pack_edits(d)['gone']), {x for p, x in dropped if p == os.path.basename(d)}, os.path.basename(d)
+        for rel in sorted(want - gone):
+            if not os.path.isdir(f'{d}/{rel}'):
+                continue   # this version does not have it
+            if n in before:
+                trash(f'{d}/{rel}')
+                log.append(f'{os.path.basename(rel)}：另一台电脑已删除，移入回收站')
+            else:   # downloaded just now
+                _rmtree(f'{d}/{rel}')
+        for rel in sorted(gone - want):
+            _git(d, 'checkout', '-q', 'HEAD', '--', rel)
+            log.append(f'{os.path.basename(rel)}：另一台电脑已恢复')
+
+
 def _take_unit(key, value, log, skip=()):
     """Bring one unit from the backup to this computer. Whatever it replaces goes to the trash."""
-    base, name = key.split('/', 1)
-    dst = f'{MINE if base == "mine" else VENDOR}/{name}'
-    here = os.path.lexists(dst)
-    if value is None:
+    dst, rest = _unit_at(key), key.endswith('/.')
+    top, here = MINE if key.startswith('mine/') else VENDOR, os.path.lexists(dst)
+    if value is None and not rest:
         if here:
             names = {n for n, v in catalog().items() if _is_under(v['path'], dst)}
             tracked, on = load_lock(), load_state()['agents']
             _trash_note(trash(dst), {a: [n for n in x if n in names] for a, x in on.items()},
                         {n: tracked[n] for n in names if n in tracked})
             _purge_lock(names)
+            _drop_empty_above(dst, top)
             log.append(f'{key}：另一台电脑已删除，移入回收站')
         return
-    if value.startswith('git:'):
-        tmp = f'{VENDOR}/.skillctl-clone'
-        if os.path.isdir(tmp):
-            _rmtree(tmp)
-        os.makedirs(VENDOR, exist_ok=True)
-        _backup_git('clone', '-q', '--', value[4:], tmp, cwd=VENDOR, timeout=300, exact=False)
-        if here:
-            trash(dst)
-        _move(tmp, dst)
-        log.append(f'{key}：已下载')
+    url, commit = _pack_parts(value)
+    if url:
+        _take_pack(dst, url, commit, log, key)
         return
-    files = _unit_files(f'{BACKUP}/{key}')[0]
-    if here and (_is_link(dst) or (base == 'vendor' and os.path.isdir(f'{dst}/.git'))):
+    files = _files_of(key, True)[0] if value else {}
+    if here and not rest and (_is_link(dst) or os.path.isdir(f'{dst}/.git')):
         trash(dst)
+    elif here and rest:
+        _keep_files(dst, _files_of(key, skip=skip)[0])
     elif here:
         shutil.copytree(dst, _trash_slot(dst), symlinks=not IS_WIN,
                         ignore=shutil.ignore_patterns(*(BACKUP_SKIP - {'.git'})))
-    _write_unit(files, dst, skip)
+    _write_unit(files, dst, skip, rest)
+    for cur, _, _ in os.walk(dst, topdown=False) if not files else ():
+        try:
+            os.rmdir(cur)
+        except OSError:
+            pass   # there is something in it
     log.append(f'{key}：已{"更新" if here else "新增"}')
 
 
@@ -2899,9 +3160,9 @@ def backup_run(choices=None, rev=None, reviewed=False):
     with _BACKUP_LOCK:
         cfg = _backup_cfg()
         if not cfg:
-            raise ValueError('还没有连接备份仓库')
+            raise ValueError('还没有连接同步仓库')
         if _repo_visibility(cfg['url']) == 'public':
-            raise ValueError('这个备份仓库现在是公开的，已停止同步。请先在 GitHub 上把它改成私有（Private）')
+            raise ValueError('这个同步仓库现在是公开的，已停止同步。请先在 GitHub 上把它改成私有（Private）')
         _backup_fetch(cfg)
         with state_lock():
             plan = _backup_plan(cfg)
@@ -2913,33 +3174,41 @@ def backup_run(choices=None, rev=None, reviewed=False):
                 raise ValueError('、'.join(blocked) + ' 里好像有密钥，先处理好，再选用这台电脑的')
             gone = sum(x['what'] == 'delete' for x in plan['up'])
             if not reviewed and gone >= 3 and gone * 2 > len(plan['there']):   # e.g. the folder is not mounted
-                raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份」页同步')
+                raise ValueError(f'本机少了 {gone} 个 skill，怕是误删，先没同步。确认是你删除的，请到面板的「同步」页同步')
             here, there, log, errors = plan['here'], plan['there'], [], []
-            up = [x['key'] for x in plan['up']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'here']
-            down = [x['key'] for x in plan['down']] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'there']
+            up = [x['key'] for x in plan['up'] if 'inPack' not in x] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'here']
+            down = [x['key'] for x in plan['down'] if 'inPack' not in x] + [c['key'] for c in plan['conflicts'] if choices[c['key']] == 'there']
+
+            # what goes makes room first, e.g. when a folder of skills has become one skill
+            up.sort(key=lambda k: here.get(k) is not None)
+            down.sort(key=lambda k: there.get(k) is not None)
 
             # 1. upload first: if that fails, nothing on this computer has changed yet
-            packs = {k.split('/', 1)[1]: v[4:] for k, v in there.items() if v.startswith('git:')}
+            packs = {k.split('/', 1)[1]: v for k, v in there.items() if _pack_parts(v)[0]}
             for key in up:
-                base, name = key.split('/', 1)
-                packs.pop(name, None) if base == 'vendor' else None
-                value = here.get(key)
-                if value and value.startswith('git:'):
-                    packs[name] = value[4:]
-                if not (value or '').startswith('sha:'):
-                    if os.path.isdir(f'{BACKUP}/{key}'):
-                        _rmtree(f'{BACKUP}/{key}')
-                else:
-                    _write_unit(_unit_files(f'{MINE if base == "mine" else VENDOR}/{name}', _skip_in(cfg, key))[0], f'{BACKUP}/{key}')
+                value, dst, rest = here.get(key), _unit_at(key, True), key.endswith('/.')
+                if key.startswith('vendor/'):
+                    packs.pop(key.split('/', 1)[1], None)
+                if _pack_parts(value)[0]:
+                    packs[key.split('/', 1)[1]] = value
+                if (value or '').startswith('sha:') or rest:
+                    _write_unit(_files_of(key, skip=_skip_in(cfg, key))[0] if value else {}, dst, rest=rest)
+                elif os.path.isdir(dst):
+                    _rmtree(dst)
+                _drop_empty_above(f'{dst}/x', f'{BACKUP}/{key.split("/", 1)[0]}')
+            packs = {n: _pack_parts(v) for n, v in sorted(packs.items())}
             in_backup = {os.path.basename(cur) for cur, _, names in os.walk(f'{BACKUP}/vendor') if 'SKILL.md' in names}
             tracked, old_lock, cat = load_lock(), plan['meta'].get('lock') or {}, catalog()
-            took = lambda n: n in cat and any(_is_under(cat[n]['path'], f'{STORE}/{k}') for k in down)
+            took = lambda n: n in cat and any(_is_under(cat[n]['path'], _unit_at(k)) for k in down if not k.endswith('/.'))
             lock = {n: tracked[n] if n in tracked and not (took(n) and n in old_lock) else old_lock.get(n) for n in in_backup}
             lock = {n: e for n, e in lock.items() if isinstance(e, dict)}
             agents = defaultdict(list)
             for a, n in sorted(plan['cells']):
                 agents[a].append(n)
-            _save_json(f'{BACKUP}/{BACKUP_META}', {'version': 1, 'agents': dict(agents), 'packs': dict(sorted(packs.items())),
+            dropped = {n: sorted(d for p, d in plan['dropped'] if p == n) for n in packs}
+            packs = {'packs': {n: url for n, (url, _) in packs.items()}, 'commits': {n: c for n, (_, c) in packs.items() if c},
+                     'dropped': {n: x for n, x in dropped.items() if x}}
+            _save_json(f'{BACKUP}/{BACKUP_META}', {'version': 1, 'agents': dict(agents), **packs,
                                                    'lock': dict(sorted(lock.items())), 'notes': dict(sorted(plan['notes'].items())),
                                                    'allowed': sorted(plan['allowed'])}, 1)
             with open(f'{BACKUP}/README.md', 'w', encoding='utf-8', newline='\n') as f:
@@ -2948,10 +3217,10 @@ def backup_run(choices=None, rev=None, reviewed=False):
             if _backup_git('status', '--porcelain').strip():
                 _backup_git('commit', '-q', '-m', f'来自 {platform.node() or "未命名的电脑"}')
                 _backup_git('push', '-q', 'origin', f'HEAD:refs/heads/{cfg["branch"]}', timeout=300)
-            merged = _units(f'{BACKUP}/mine', f'{BACKUP}/vendor', packs)[0]
+            merged = _units(True, packs)[0]
 
             # 2. then bring the other computer's changes here
-            base_units = dict(merged)
+            base_units, before = dict(merged), set(os.listdir(VENDOR)) if os.path.isdir(VENDOR) else set()
             for key in down:
                 try:
                     _take_unit(key, there.get(key), log, _skip_in(cfg, key))
@@ -2960,16 +3229,25 @@ def backup_run(choices=None, rev=None, reviewed=False):
                     base_units.pop(key, None)
                     if key in (cfg.get('units') or {}):
                         base_units[key] = cfg['units'][key]
-            names = set(catalog())
+            _drop_from_packs(plan['dropped'], before, log)
+            now = catalog()
+            names = set(now)
             _merge_lock({n: e for n, e in lock.items() if n in names and e != tracked.get(n) and (took(n) or n not in cat)})
             s = load_state()
+            if s.get('updates'):   # what was replaced is no longer what was checked for updates
+                items = [x for x in s['updates'].get('items') or []
+                         if not (x['name'] in now and any(_is_under(now[x['name']]['path'], _unit_at(k)) for k in down))]
+                s['updates'].update(items=items, counts=_update_counts(items))
             for a in get_agents():
                 s['agents'][a] = agents.get(a, []) + [n for x, n in plan['waiting'] if x == a]
             s['notes'] = plan['notes']
             log += sync(s)
-            cfg.update(notes=plan['notes'], units=base_units, cells=sorted(map(list, _cells(load_state()) - plan['waiting'])), at=time.strftime('%Y-%m-%d %H:%M:%S'))
+            gone = _dropped({f'vendor/{os.path.basename(d)}': _pack_edits(d) for d in _vendor_git_packs()})
+            cfg.update(notes=plan['notes'], units=base_units, dropped={n: sorted(d for p, d in gone if p == n) for n, _ in gone},
+                       cells=sorted(map(list, _cells(load_state()) - plan['waiting'])), at=time.strftime('%Y-%m-%d %H:%M:%S'))
             _save_json(BACKUP_CFG, cfg, 1)
-            return {'done': True, 'log': log, 'errors': errors, 'sent': len(up), 'got': len(down) - len(errors),
+            return {'done': True, 'log': log, 'errors': errors, 'sent': len(up) + sum('inPack' in x for x in plan['up']),
+                    'got': len(down) + sum('inPack' in x for x in plan['down']) - len(errors),
                     'plan': _public_plan(cfg, _backup_plan(cfg))}
 
 
@@ -4060,6 +4338,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/backup/run':  # {choices: {unit: here|there}, rev}
                 res = backup_run(body.get('choices'), body.get('rev'), reviewed=True)
                 self.send(200, {**res, 'data': api_data()})
+            elif path == '/api/backup/keep-edits':  # {key}: a repository of somebody else with changes in it
+                keep_edits(body.get('key'))
+                self.send(200, {'plan': backup_status(False), 'data': api_data()})
             elif path == '/api/backup/secret':  # {path, do: send|skip|ask}
                 self.send(200, backup_secret(body.get('path'), body.get('do')))
             elif path == '/api/backup/disconnect':
@@ -4227,25 +4508,27 @@ def main():
             if len(sys.argv) > 2:
                 r = backup_connect(sys.argv[2])
                 if r.get('confirmUnknown'):
-                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「备份」页连接')
+                    sys.exit('无法确认这个仓库是不是私有的。请先确认，再到面板的「同步」页连接')
                 print(f'已连接 {r["url"]}')
             elif not _backup_cfg():
-                sys.exit('还没有连接备份仓库。第一次请加上地址：skillctl backup https://github.com/你的用户名/my-skills')
+                sys.exit('还没有连接同步仓库。第一次请加上地址：skillctl backup https://github.com/你的用户名/my-skills')
             r = backup_run()
         except ValueError as e:
             sys.exit(str(e))
         if not r['done']:
-            sys.exit('这些 skill 两台电脑都改过，请到面板的「备份」页选择保留哪一份：\n  '
+            sys.exit('这些 skill 两台电脑都改过，请到面板的「同步」页选择保留哪一份：\n  '
                      + '\n  '.join(c['key'] for c in r['plan']['conflicts']))
         where = lambda f: f'{f["path"]} 第 {f["found"][0]["line"]} 行，像{f["found"][0]["kind"]}'
         held, leaked = r['plan']['held'], r['plan']['leaked']
         done = r['log'] + [f'✗ {e}' for e in r['errors']]
         print('\n'.join(done) or (f'已上传 {r["sent"]} 处改动' if r['sent'] else '没有新的改动' if held else '两边已经一致'))
         if held:
-            print(f'\n有 {len(held)} 个 skill 里好像有密钥，先没上传。请到面板的「备份」页处理：\n  '
+            print(f'\n有 {len(held)} 个 skill 里好像有密钥，先没上传。请到面板的「同步」页处理：\n  '
                   + '\n  '.join(where(f) for x in held for f in x['files']))
+        for x in r['plan']['edited']:
+            print(f'\n{x["key"]} 里有你直接改过的内容，不会同步到其他电脑。请到面板的「同步」页看怎么处理')
         if leaked:
-            print('\n这些像密钥的内容已经在备份仓库里了。如果是真的，请到对应的网站作废，再换一个新的：\n  ' + '\n  '.join(map(where, leaked)))
+            print('\n这些像密钥的内容已经在同步仓库里了。如果是真的，请到对应的网站作废，再换一个新的：\n  ' + '\n  '.join(map(where, leaked)))
         sys.exit(1 if r['errors'] or held else 0)
     elif cmd == 'doctor':
         issues = doctor()

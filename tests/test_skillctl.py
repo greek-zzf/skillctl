@@ -42,7 +42,7 @@ def cli(*args):
 
 
 def git(cwd, *args):
-    subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, env=ENV)
+    return subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, text=True, encoding='utf-8', env=ENV).stdout.strip()
 
 
 def tearDownModule():
@@ -466,7 +466,7 @@ class Cli(Base):
         self.assertIn('需要先安装 git', r.stdout)
         r = run('backup')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('还没有连接备份仓库', r.stderr)
+        self.assertIn('还没有连接同步仓库', r.stderr)
         self.assertFalse([x for x in os.listdir(STORE / '_hub') if x.startswith('backup')])
 
     @unittest.skipUnless(WIN, 'Windows file locking')
@@ -515,7 +515,7 @@ class Backup(unittest.TestCase):
     def call(self, home, expr):
         """Evaluate an expression inside skillctl on that computer."""
         env = {**self.env(home), 'PYTHONIOENCODING': 'utf-8'}
-        code = f'import sys, json; sys.path.insert(0, {str(ROOT)!r}); from skillctl import *; print(json.dumps({expr}))'
+        code = f'import sys, json; sys.path.insert(0, {str(ROOT)!r}); from skillctl import *; import skillctl as sk; print(json.dumps({expr}))'
         r = subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, encoding='utf-8')
         if r.returncode:
             raise AssertionError(r.stderr[-1500:])
@@ -668,27 +668,240 @@ class Backup(unittest.TestCase):
         self.run_sync(self.a); self.run_sync(self.b)
         self.assertTrue(os.path.samefile(self.b / '.agents/skills/one', self.b / 'skill-sources/mine/one'))
 
-    def test_git_packs_travel_as_an_address(self):
+    def pack(self, *names):
+        """Somebody's repository with skills in it. Returns a function that publishes a new version and gives its commit."""
         up = self.dir / 'remote/open/pack'
-        skill(up / 'skills/pdf')
+        for n in names:
+            skill(up / 'skills' / n)
+        (up / 'README.md').write_text('1', encoding='utf-8')
         git(up, 'init', '-q', '-b', 'main'); git(up, 'add', '.'); git(up, 'commit', '-qm', '1')
-        (self.a / 'skill-sources/vendor').mkdir(parents=True)
-        subprocess.run(['git', 'clone', '-q', 'https://backup.example.test/open/pack', str(self.a / 'skill-sources/vendor/pack')],
-                       check=True, env=self.env(self.a))
+
+        def publish(text, rel=None):
+            (up / (rel or f'skills/{names[0]}/SKILL.md')).write_text(text, encoding='utf-8')
+            git(up, 'add', '-A'); git(up, 'commit', '-qm', text)
+            return git(up, 'rev-parse', 'HEAD')
+        return publish
+
+    def clone(self, home):
+        (home / 'skill-sources/vendor').mkdir(parents=True, exist_ok=True)
+        subprocess.run(['git', 'clone', '-q', 'https://backup.example.test/open/pack', str(home / 'skill-sources/vendor/pack')],
+                       check=True, env=self.env(home))
+
+    def pull(self, home):
+        """Update it, as the panel does."""
+        log = self.call(home, "[sk._check_git_pack(f'{sk.VENDOR}/pack'), "
+                              "sk._perform_updates([], {}, [{'name': 'x', 'via': 'git', 'pack': 'pack'}], [])['log']][1]")
+        self.assertIn('✓ pack', '\n'.join(log))
+
+    def version(self, home):
+        return git(home / 'skill-sources/vendor/pack', 'rev-parse', 'HEAD')
+
+    def meta(self, change=None):
+        """The file in the repository; with `change`, as another computer would write it."""
+        at = self.dir / f'other-{time.time_ns()}'
+        subprocess.run(['git', 'clone', '-q', str(self.remote), str(at)], check=True, env=ENV)
+        meta = json.loads((at / sk.BACKUP_META).read_text(encoding='utf-8'))
+        if change:
+            change(meta)
+            (at / sk.BACKUP_META).write_text(json.dumps(meta), encoding='utf-8')
+            git(at, 'commit', '-qam', 'other'); git(at, 'push', '-q', 'origin', 'HEAD:main')
+        return meta
+
+    def with_pack(self, *names):
+        publish = self.pack(*names)
+        self.clone(self.a)
+        self.on(self.a, 'claude', names[0])
+        self.connect(self.a); self.run_sync(self.a); self.connect(self.b); self.run_sync(self.b)
+        return publish
+
+    def test_git_packs_travel_as_address_and_version(self):
+        publish = self.pack('pdf')
+        self.clone(self.a)
         self.on(self.a, 'claude', 'pdf')
         self.connect(self.a); self.run_sync(self.a)
+        first = self.version(self.a)
         files = subprocess.run(['git', '-C', str(self.remote), 'ls-tree', '-r', '--name-only', 'main'], capture_output=True, text=True, env=ENV).stdout
         self.assertNotIn('vendor/', files)
         # the pack cannot be downloaded at first: nothing is lost, the next sync completes it
-        hidden = up.rename(self.dir / 'offline')
+        publish('later')
+        hidden = (self.dir / 'remote/open/pack').rename(self.dir / 'offline')
         self.connect(self.b)
         r = self.call(self.b, 'backup_run()')
         self.assertEqual(len(r['errors']), 1)
         self.run_sync(self.a)
-        hidden.rename(up)
+        hidden.rename(self.dir / 'remote/open/pack')
         self.run_sync(self.b)
-        self.assertTrue((self.b / 'skill-sources/vendor/pack/.git').is_dir())
         self.assertEqual(os.listdir(self.b / '.claude/skills'), ['pdf'])
+        self.assertEqual(self.version(self.b), first, 'the version in use on the other computer, not the newest one')
+
+    def test_updating_a_pack_on_one_computer_updates_the_other(self):
+        publish = self.with_pack('pdf')
+        first, second = self.version(self.a), publish('v2')
+        self.pull(self.a)
+        plan = self.call(self.a, 'backup_status()')
+        self.assertEqual([(x['key'], x['version']['here'][0], x['version']['there'][0]) for x in plan['up']], [('vendor/pack', second[:7], first[:7])])
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual((self.version(self.b), self.text(self.b, 'vendor/pack/skills/pdf/SKILL.md')), (second, b'v2'))
+        # back to the version before, on the computer that was not updated by hand: the other one follows
+        self.assertEqual([x['id'] for x in self.call(self.b, 'rollbacks()')], ['pack:pack'])
+        self.call(self.b, "roll_back('pack:pack')")
+        self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual((self.version(self.a), self.version(self.b)), (first, first))
+        # both were updated, to different versions: the later one wins, whoever comes first
+        self.pull(self.a); third = publish('v3'); self.pull(self.b)
+        self.run_sync(self.a); self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual((self.version(self.a), self.version(self.b)), (third, third))
+
+    def test_an_older_skillctl_on_the_other_computer_knows_no_versions(self):
+        publish = self.with_pack('pdf', 'docx')
+        first = self.version(self.a)
+        self.assertEqual(self.meta()['commits'], {'pack': first})
+        self.call(self.a, "remove_skills(['docx'])"); self.run_sync(self.a)
+        def older(meta):
+            del meta['commits'], meta['dropped']
+        self.meta(older)
+        self.assertEqual([self.call(self.a, 'backup_status()')[k] for k in ('up', 'down', 'conflicts')], [[], [], []])
+        self.run_sync(self.a)
+        self.assertEqual(self.meta()['dropped'], {'pack': ['skills/docx']})
+        # connected with an older version up to now: no base with a version in it
+        forget = "[d := sk._read_json_safe(BACKUP_CFG), d['units'].update({'vendor/pack': 'git:https://backup.example.test/open/pack'}), sk._save_json(BACKUP_CFG, d, 1)][1]"
+        self.meta(older); self.call(self.a, forget); self.call(self.b, forget)
+        second = publish('v2'); self.pull(self.a)
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual(self.version(self.b), second)
+
+    def test_edits_inside_a_pack_are_pointed_out_and_can_be_kept(self):
+        publish = self.with_pack('pdf', 'docx', 'xlsx')
+        self.edit(self.b, 'vendor/pack/skills/pdf', '我改过')
+        skill(self.b / 'skill-sources/vendor/pack/skills/new')
+        plan = self.call(self.b, 'backup_status()')
+        self.assertEqual([(x['key'], sorted(x['skills']), x['commits']) for x in plan['edited']], [('vendor/pack', ['skills/new', 'skills/pdf'], 0)])
+        self.assertEqual((plan['up'], plan['down']), ([], []))
+        # a new version from the other computer waits for the decision
+        second = publish('v2'); self.pull(self.a); self.run_sync(self.a)
+        r = self.call(self.b, 'backup_run()')
+        self.assertIn('留一份自己改', r['errors'][0]); self.assertEqual(self.text(self.b, 'vendor/pack/skills/pdf/SKILL.md').decode(), '我改过')
+        self.call(self.b, "keep_edits('vendor/pack')")
+        self.assertEqual(self.call(self.b, "backup_status()['edited']"), [])
+        self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual(self.version(self.b), second)
+        for home in (self.a, self.b):
+            self.assertEqual(self.text(home, 'mine/pdf/SKILL.md').decode(), '我改过')
+            self.assertEqual((home / '.claude/skills/pdf/SKILL.md').read_text(encoding='utf-8'), '我改过')
+            self.assertEqual(sorted(os.listdir(home / 'skill-sources/vendor/pack/skills')), ['docx', 'pdf', 'xlsx'])
+            self.assertTrue((home / 'skill-sources/mine/new/SKILL.md').is_file())
+        # there is an own one already: it stays, the other one is in the trash
+        self.edit(self.b, 'vendor/pack/skills/pdf', '又改了')
+        self.call(self.b, "keep_edits('vendor/pack')")
+        self.assertEqual(self.text(self.b, 'mine/pdf/SKILL.md').decode(), '我改过')
+        self.assertIn('~/skill-sources/vendor/pack/skills/pdf', self.trashed(self.b))
+        with self.assertRaises(AssertionError):
+            self.call(self.b, "keep_edits('vendor/pack')")
+        with self.assertRaises(AssertionError):
+            self.call(self.b, "keep_edits('vendor/../../x')")
+
+    def test_own_commits_and_other_files_in_a_pack(self):
+        publish = self.with_pack('pdf')
+        at, first = self.b / 'skill-sources/vendor/pack', self.version(self.b)
+        (at / 'README.md').write_text('我的', encoding='utf-8'); (at / 'new.txt').write_text('我的', encoding='utf-8')
+        self.assertEqual([(x['skills'], x['other']) for x in self.call(self.b, "backup_status()['edited']")], [({}, ['README.md'])])
+        second = publish('theirs', 'new.txt'); self.pull(self.a); self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual((self.version(self.b), (at / 'new.txt').read_text(encoding='utf-8')), (second, 'theirs'))
+        kept = [p for p in (self.b / 'skill-sources/_hub/trash').rglob('*.*') if p.name in ('README.md', 'new.txt')]
+        self.assertEqual([p.read_text(encoding='utf-8') for p in kept], ['我的', '我的'])
+        # a commit that nobody else can get
+        self.edit(self.b, 'vendor/pack/skills/pdf', '我提交的'); git(at, 'config', 'user.email', 'me@example.test'); git(at, 'config', 'user.name', 'me')
+        subprocess.run(['git', '-C', str(at), 'commit', '-qam', 'mine'], check=True, env=self.env(self.b))
+        plan = self.call(self.b, 'backup_status()')
+        self.assertEqual((plan['up'], [x['commits'] for x in plan['edited']]), ([], [1]))
+        self.edit(self.a, 'vendor/pack/skills/pdf', 'x')
+        git(self.a / 'skill-sources/vendor/pack', 'checkout', '-q', '.')
+        publish('v3'); self.pull(self.a); self.run_sync(self.a)
+        r = self.call(self.b, 'backup_run()')
+        self.assertIn('推送', r['errors'][0]); self.assertEqual(self.text(self.b, 'vendor/pack/skills/pdf/SKILL.md').decode(), '我提交的')
+
+    def test_skills_deleted_out_of_a_pack_are_deleted_everywhere(self):
+        publish = self.with_pack('pdf', 'docx', 'xlsx')
+        names = lambda home: sorted(os.listdir(home / 'skill-sources/vendor/pack/skills'))
+        self.call(self.a, "remove_skills(['pdf'])")
+        plan = self.call(self.a, 'backup_status()')
+        self.assertEqual(([(x['key'], x['what']) for x in plan['up']], plan['edited']), ([('vendor/pack/skills/pdf', 'delete')], []))
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual((names(self.b), os.listdir(self.b / '.claude/skills')), (['docx', 'xlsx'], []))
+        self.assertIn('~/skill-sources/vendor/pack/skills/pdf', self.trashed(self.b))
+        # they stay away with the next version, and on a computer that joins later
+        second = publish('v2'); self.pull(self.b); self.run_sync(self.b); self.run_sync(self.a)
+        c = self.computer('C'); self.connect(c); self.run_sync(c)
+        for home in (self.a, self.b, c):
+            self.assertEqual((names(home), self.version(home)), (['docx', 'xlsx'], second))
+        self.assertEqual(self.trashed(c), [])
+        # brought back on one computer, back on all
+        item = next(x['id'] for x in self.call(self.b, 'trash_items()') if x['name'] == 'pdf')
+        self.call(self.b, f'restore_trash({item!r})')
+        git(self.b / 'skill-sources/vendor/pack', 'checkout', '-q', '.')
+        self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual(names(self.a), ['docx', 'pdf', 'xlsx'])
+
+    def test_skills_of_one_set_are_compared_one_by_one(self):
+        for n in ('x', 'y', 'deep/z'):
+            skill(self.a / 'skill-sources/vendor/set' / n)
+        shared = lambda home: home / 'skill-sources/vendor/set/shared.md'
+        shared(self.a).write_text('1', encoding='utf-8')
+        self.connect(self.a); self.run_sync(self.a); self.connect(self.b); self.run_sync(self.b)
+        self.assertEqual(shared(self.b).read_text(encoding='utf-8'), '1')
+        self.edit(self.a, 'vendor/set/x', 'A 改的'); self.edit(self.b, 'vendor/set/y', 'B 改的')
+        self.run_sync(self.a)
+        self.assertEqual([[x['key'] for x in self.call(self.b, 'backup_status()')[k]] for k in ('up', 'down', 'conflicts')],
+                         [['vendor/set/y'], ['vendor/set/x'], []])
+        self.run_sync(self.b); self.run_sync(self.a)
+        for home in (self.a, self.b):
+            self.assertEqual([self.text(home, f'vendor/set/{n}/SKILL.md').decode() for n in 'xy'], ['A 改的', 'B 改的'])
+        # the same one on both: only this one is asked about
+        self.edit(self.a, 'vendor/set/x', 'A2'); self.edit(self.b, 'vendor/set/x', 'B2'); shared(self.b).write_text('2', encoding='utf-8')
+        self.run_sync(self.a)
+        r = self.run_sync(self.b)
+        self.assertEqual([c['key'] for c in r['plan']['conflicts']], ['vendor/set/x'])
+        self.run_sync(self.b, vendor__set__x='there'); self.run_sync(self.a)
+        self.assertEqual((self.text(self.b, 'vendor/set/x/SKILL.md'), shared(self.a).read_text(encoding='utf-8')), (b'A2', '2'))
+        # what the shared files replaced can be taken back without losing the set
+        item = next(x for x in self.call(self.a, 'trash_items()') if '旧文件' in x['name'])
+        self.call(self.a, f'restore_trash({item["id"]!r})')
+        self.assertTrue((self.a / 'skill-sources/vendor/set/y/SKILL.md').is_file())
+        shutil.rmtree(self.a / 'skill-sources/vendor/set-旧文件')
+        # one is deleted, one arrives, then the whole set goes
+        self.call(self.a, "remove_skills(['z'])"); skill(self.a / 'skill-sources/vendor/set/new')
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual(sorted(os.listdir(self.b / 'skill-sources/vendor/set')), ['new', 'shared.md', 'x', 'y'])
+        self.call(self.b, "remove_skills(['new', 'x', 'y'])")
+        self.run_sync(self.b); self.run_sync(self.a)
+        for home in (self.a, self.b):
+            self.assertEqual(os.listdir(home / 'skill-sources/vendor'), [])
+
+    def test_a_folder_that_becomes_a_skill_and_back(self):
+        for n in ('x', 'y'):
+            skill(self.a / 'skill-sources/mine/set' / n)
+        self.connect(self.a); self.run_sync(self.a); self.connect(self.b); self.run_sync(self.b)
+        shutil.rmtree(self.a / 'skill-sources/mine/set'); skill(self.a / 'skill-sources/mine/set')
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual(os.listdir(self.b / 'skill-sources/mine/set'), ['SKILL.md'])
+        shutil.rmtree(self.b / 'skill-sources/mine/set'); skill(self.b / 'skill-sources/mine/set/x')
+        self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual(os.listdir(self.a / 'skill-sources/mine/set'), ['x'])
+
+    def test_connected_with_a_version_that_compared_whole_sets(self):
+        for n in ('x', 'y', 'z'):
+            skill(self.a / 'skill-sources/vendor/set' / n)
+        self.connect(self.a); self.run_sync(self.a); self.connect(self.b); self.run_sync(self.b)
+        older = ("[d := sk._read_json_safe(BACKUP_CFG), d.update(units={'vendor/set': sk._files_value(sk._files_of('vendor/set')[0])}), "
+                 "sk._save_json(BACKUP_CFG, d, 1)][1]")
+        self.call(self.a, older); self.call(self.b, older)
+        self.edit(self.a, 'vendor/set/x', 'A'); self.call(self.a, "remove_skills(['z'])")
+        for home in (self.a, self.b):
+            self.assertTrue(self.run_sync(home)['done'], 'nothing to ask about')
+        self.edit(self.b, 'vendor/set/y', 'B'); self.run_sync(self.b); self.run_sync(self.a)
+        for home in (self.a, self.b):
+            self.assertEqual([self.text(home, f'vendor/set/{n}/SKILL.md') for n in 'xy'], [b'A', b'B'])
+            self.assertFalse((home / 'skill-sources/vendor/set/z').exists())
 
     def test_secrets_stay_here(self):
         d = skill(self.a / 'skill-sources/mine/one')
@@ -814,7 +1027,7 @@ class Backup(unittest.TestCase):
             skill(self.a / f'skill-sources/mine/s{i}')
         self.connect(self.a); self.run_sync(self.a)
         (self.a / 'skill-sources/mine').rename(self.a / 'unplugged')
-        with self.assertRaisesRegex(AssertionError, '已停止'):
+        with self.assertRaisesRegex(AssertionError, '先没同步'):
             self.call(self.a, 'backup_run()')
 
     def test_refuses_unsafe_or_foreign_repos(self):
