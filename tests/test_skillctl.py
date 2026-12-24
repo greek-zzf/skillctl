@@ -702,8 +702,8 @@ class Backup(unittest.TestCase):
 
     def in_repo(self, text):
         """Is it anywhere in the repository, older commits included?"""
-        return bool(subprocess.run(['git', '-C', str(self.remote), 'log', '--all', '--oneline', f'-S{text}'],
-                                   check=True, capture_output=True, text=True, env=ENV).stdout)
+        return bool(subprocess.run(['git', '-C', str(self.remote), 'log', '--all', '--format=%H', f'-S{text}'],
+                                   check=True, capture_output=True, env=ENV).stdout.strip())
 
     def held(self, r):
         return [(x['key'], [f['path'] for f in x['files']]) for x in r['held']]
@@ -726,6 +726,7 @@ class Backup(unittest.TestCase):
         cmd = subprocess.run([sys.executable, SCRIPT, 'backup'], env=self.env(self.a), stdin=subprocess.DEVNULL,
                              capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(cmd.returncode, 1); self.assertIn('mine/one/SKILL.md 第 2 行', cmd.stdout); self.assertNotIn(token, cmd.stdout)
+        self.assertTrue(self.in_repo('普通的改动'), 'the look-up itself works')
         self.assertFalse(self.in_repo(token) or self.in_repo(fake_key(1)))
         self.run_sync(self.b)
         self.assertEqual(self.text(self.b, 'mine/two/SKILL.md').decode(), '普通的改动')
