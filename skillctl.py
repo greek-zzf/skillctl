@@ -630,10 +630,7 @@ def restore_trash(item_id):
         trash(dst)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     _move(src, dst)
-    parent = os.path.dirname(src)
-    while parent != TRASH and not [n for n in os.listdir(parent) if n != TRASH_NOTE]:
-        _rmtree(parent)
-        parent = os.path.dirname(parent)
+    _drop_empty_trash_folders(src)
     names = {n for n, v in catalog().items() if _is_under(v['path'], dst)}
     for a, was_on in (note.get('agents') or {}).items():
         s['agents'][a] = s['agents'].get(a, []) + [n for n in was_on if n in names]
@@ -641,10 +638,29 @@ def restore_trash(item_id):
     return [f'已恢复 {name}'] + sync(s)
 
 
+def _drop_empty_trash_folders(taken):
+    parent = os.path.dirname(taken)
+    while parent != TRASH and not [n for n in os.listdir(parent) if n != TRASH_NOTE]:
+        _rmtree(parent)
+        parent = os.path.dirname(parent)
+
+
 @locked
-def empty_trash():
-    if os.path.isdir(TRASH):
-        _rmtree(TRASH)
+def empty_trash(item_id=None, days=None):
+    """Delete for good: everything, one item, or only what was thrown away more than `days` days ago."""
+    if item_id is None and days is None:
+        if os.path.isdir(TRASH):
+            _rmtree(TRASH)
+        return
+    if item_id is None and (type(days) is not int or days < 1):
+        raise ValueError('天数不对')
+    limit = time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() - days * 86400)) if item_id is None else ''
+    gone = [x['id'] for x in trash_items() if (x['at'] < limit if item_id is None else x['id'] == item_id)]
+    if item_id is not None and not gone:
+        raise ValueError('回收站里找不到这一项，可能已经恢复或清空')
+    for i in gone:
+        _rmtree(f'{TRASH}/{i}')
+        _drop_empty_trash_folders(f'{TRASH}/{i}')
 
 
 def _merge_lock(entries):
@@ -746,6 +762,33 @@ def sync_agent(s, agent, cat, log):
         if not os.path.lexists(p):
             _link_dir(cat[n]['path'], p)
             log.append(f'{agent}: 开启 {n}')
+
+
+NOTE_MAX = 200
+
+
+@locked
+def set_note(name, text):
+    """A line of your own about a skill, only for the panel. It is not written into SKILL.md, so updates never
+    touch it. It stays when the skill is deleted: whoever picks it up from the trash gets it back."""
+    if name not in catalog():
+        raise ValueError(f'找不到 skill: {name}')
+    text = ' '.join(str(text or '').split())
+    if len(text) > NOTE_MAX:
+        raise ValueError(f'备注太长了，最多 {NOTE_MAX} 个字')
+    s = load_state()
+    notes = s.setdefault('notes', {})
+    if text:
+        notes[name] = text
+    else:
+        notes.pop(name, None)
+    save_state(s)
+
+
+def _notes(d):
+    """The notes in a state, the backup's file or its settings. Whatever else is in there is left out."""
+    notes = d.get('notes')
+    return {n: t for n, t in notes.items() if isinstance(t, str) and t} if isinstance(notes, dict) else {}
 
 
 def _forget(s, names):
@@ -1506,11 +1549,7 @@ def _loose(names=None):
             if items is None:   # not readable: leave the whole skill alone
                 versions = {}
                 break
-            h = hashlib.sha256()
-            for rel, (kind, data) in sorted(items.items()):
-                data = data if isinstance(data, bytes) else (data or '').encode()
-                h.update(f'{kind}\0{_fwd(rel)}\0{len(data)}\0'.encode() + data)
-            v = versions.setdefault(h.hexdigest()[:20], {'inStore': False, 'where': [], 'meta': meta, 'items': items})
+            v = versions.setdefault(_version_id(items), {'inStore': False, 'where': [], 'meta': meta, 'items': items})
             if 'agent' in place:
                 v['where'].append(place)
             else:
@@ -1518,11 +1557,39 @@ def _loose(names=None):
         if versions:
             cloned = any(os.path.exists(f'{x["path"]}/.git') and _git_origin(x['path']) for x in places)
             out.append({'name': n, 'desc': frontmatter(f'{places[0]["path"]}/SKILL.md').get('description', ''),
-                        'to': 'vendor' if n in locks or cloned else 'mine', 'store': cat[n]['origin'] if n in cat else None,
+                        # no record of its origin: 'mine' is only a guess, so the panel asks
+                        'known': n in locks or cloned, 'to': 'vendor' if n in locks or cloned else 'mine', 'store': cat[n]['origin'] if n in cat else None,
                         # a tool we only discovered may ship skills of its own: let the user look first
                         'unsure': all(x['agent'] not in known_tools for x in places), 'versions': versions,
                         'needs': sorted({x for v in versions.values() for w in v['where'] for x in _neighbours(w['path'], v['items'])})})
     return out
+
+
+def read_skill(name, version=None):
+    """What is in a skill, to read before switching it on. With `version` it is one of the loose copies."""
+    if version is None:
+        cat = catalog()
+        if name not in cat:
+            raise ValueError(f'找不到 skill: {name}')
+        items = _skill_dir_snapshot(cat[name]['path'])[0] or {}
+    else:
+        g = next(iter(_loose({name})), None)
+        if not g or version not in g['versions']:
+            raise ValueError(STALE.format(name))
+        items = g['versions'][version]['items']
+    kind, data = items.get('SKILL.md', ('', None))
+    if kind != 'file':
+        raise ValueError('没读到 SKILL.md，请打开文件夹看看')
+    text, files = data.decode('utf-8', 'replace'), sorted(_fwd(k) for k, v in items.items() if v[0] != 'dir')
+    return {'name': name, 'text': text[:READ_MAX], 'cut': len(text) > READ_MAX, 'files': files[:200], 'more': max(0, len(files) - 200)}
+
+
+def _version_id(items):
+    h = hashlib.sha256()
+    for rel, (kind, data) in sorted(items.items()):
+        data = data if isinstance(data, bytes) else (data or '').encode()
+        h.update(f'{kind}\0{_fwd(rel)}\0{len(data)}\0'.encode() + data)
+    return h.hexdigest()[:20]
 
 
 def _neighbours(path, items):
@@ -1549,6 +1616,7 @@ def adopt_plan():
                                for i, v in g['versions'].items()]} for g in _loose()]
 
 
+READ_MAX = 200_000
 STALE = '{} 的内容刚刚变了，请重新打开清单看一下'
 
 
@@ -1557,7 +1625,10 @@ def adopt_diff(name, a, b):
     g = next(iter(_loose({name})), None)
     if not g or a not in g['versions'] or b not in g['versions']:
         raise ValueError(STALE.format(name))
-    old, new = g['versions'][a]['items'], g['versions'][b]['items']
+    return _content_diff(g['versions'][a]['items'], g['versions'][b]['items'])
+
+
+def _content_diff(old, new):
     pick = lambda items, k: items[k][1] if k in items and items[k][0] == 'file' else None
     changed = sorted(k for k in set(old) | set(new) if pick(old, k) != pick(new, k))
     return {'files': [_file_change(_fwd(k), pick(old, k), pick(new, k)) for k in changed[:DIFF_MAX_FILES]],
@@ -1629,6 +1700,68 @@ def _adopt_one(s, name, g, version, to, places, log):
     for x in rest:
         trash(x['path'])
         s['agents'].setdefault(x['agent'], []).append(name)
+
+
+def _repo_entry(token):
+    with _PREVIEW_LOCK:
+        entry = _PREVIEW_STORE.get(token)
+    if not entry or entry['source'] != 'github':
+        raise ValueError('这个仓库的内容已经过期，请重新查一次')
+    return entry
+
+
+def _repo_copy(entry, name):
+    sk = next((x for x in entry['skills'] if x['name'] == name), None)
+    items = _skill_dir_snapshot(sk['localPath'])[0] if sk else None
+    if items is None:
+        raise ValueError(f'这个仓库里没有 {name}')
+    return items
+
+
+def adopt_repo_plan(url):
+    """Which loose skills have the same name as one in this GitHub repository, and is it the same content?"""
+    res = preview_github_install(url)
+    entry, rows = _repo_entry(res['token']), []
+    for name, g in {g['name']: g for g in _loose({x['name'] for x in res['skills']})}.items():
+        if not g['store']:
+            rows.append({'name': name, 'desc': g['desc'], 'same': set(g['versions']) == {_version_id(_repo_copy(entry, name))},
+                         'where': sorted({x['agent'] for v in g['versions'].values() for x in v['where']})})
+    if not rows:
+        cancel_install_preview(res['token'])
+    return {'token': res['token'], 'repo': res['repo'], 'repoUrl': res['repoUrl'], 'total': len(res['skills']),
+            'tracked': res['tracked'], 'rows': rows}
+
+
+def adopt_repo_diff(token, name):
+    """From the copy on this computer that was changed last to the one in the repository."""
+    g, new = next(iter(_loose({name})), None), _repo_copy(_repo_entry(token), name)
+    if not g:
+        raise ValueError(STALE.format(name))
+    return _content_diff(max(g['versions'].values(), key=lambda v: v['meta']['mtimeTs'])['items'], new)
+
+
+def adopt_from_repo(token, names):
+    """These loose skills came from this repository: take its copies, with update tracking, and put links in the
+    place of the loose ones, which go to the trash."""
+    entry = _repo_entry(token)
+    loose = {g['name'] for g in _loose(set(names or [])) if not g['store']}
+    for n in names or ['']:
+        if n not in loose:
+            raise ValueError(STALE.format(n or '清单'))
+        _repo_copy(entry, n)
+    owner, repo = entry['repo'].split('/', 1)
+    pack = _safe_segment(repo if 'skill' not in repo.lower() or len(repo) > 14 else f'{owner}-{repo}') or ''   # "skills" alone says nothing
+    if any(os.path.lexists(f'{VENDOR}/{pack}/{x}') for x in ('.git', 'SKILL.md')):
+        pack = ''   # that folder is a clone or a skill of its own
+    first = {}
+    for i, sk in enumerate(entry['skills']):
+        first.setdefault(sk['name'], i)
+    res = commit_install(token, 'vendor', pack, [], [{'id': first[n], 'action': 'install'} for n in dict.fromkeys(names)])
+    got = {x['originalName'] for x in res['installed']}
+    rows = [{'name': g['name'], 'to': 'vendor', 'version': next(i for i, v in g['versions'].items() if v['inStore'])}
+            for g in _loose(got)]
+    done = adopt(rows) if rows else {'log': [], 'errors': [], 'done': 0}
+    return {**done, 'errors': [f'{x["name"]}：{x["error"]}' for x in res['errors']] + done['errors'], 'log': res['log'] + done['log']}
 
 
 def doctor():
@@ -2530,6 +2663,14 @@ def _backup_plan(cfg):
                     for n in names if isinstance(n, str)}
     merged = (remote_cells | (mine_cells - base_cells)) - (base_cells - mine_cells)
     label = lambda c: [agents[c[0]][0] if c[0] in agents else c[0], c[1]]
+    my_notes, base_notes, their_notes = _notes(s), _notes(cfg), _notes(meta)
+    # an older skillctl on the other computer leaves them out, which does not mean that they were deleted
+    notes = dict(their_notes if 'notes' in meta else base_notes)
+    for n in set(my_notes) | set(base_notes):
+        if my_notes.get(n) != base_notes.get(n):
+            notes[n] = my_notes.get(n)
+    notes = {n: t for n, t in notes.items() if t}
+    differ = lambda x: sorted(n for n in set(notes) | set(x) if notes.get(n) != x.get(n))
     uploading = {x['key'] for x in up} | {c['key'] for c in conflicts}
     in_upload = lambda p: any(p == k or p.startswith(k + '/') for k in uploading)
     return {
@@ -2537,12 +2678,13 @@ def _backup_plan(cfg):
         'switchUp': sorted([*label(c), c in merged] for c in merged ^ remote_cells),
         'switchDown': sorted([*label(c), c in merged] for c in merged ^ mine_cells if c[0] in agents),
         'skipped': skipped, 'risky': [p for p in risky if in_upload(p)],
-        'here': here, 'there': there, 'cells': merged, 'meta': meta,
+        'notesUp': differ(their_notes), 'notesDown': differ(my_notes),
+        'here': here, 'there': there, 'cells': merged, 'meta': meta, 'notes': notes,
     }
 
 
 def _public_plan(cfg, plan):
-    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'skipped', 'risky')
+    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown', 'skipped', 'risky')
     return {'connected': True, 'url': cfg['url'], 'at': cfg.get('at'), 'checkedAt': time.time(),
             **{k: plan[k] for k in keep}}
 
@@ -2713,7 +2855,7 @@ def backup_run(choices=None, rev=None, reviewed=False):
             for a, n in sorted(plan['cells']):
                 agents[a].append(n)
             _save_json(f'{BACKUP}/{BACKUP_META}', {'version': 1, 'agents': dict(agents), 'packs': dict(sorted(packs.items())),
-                                                   'lock': dict(sorted(lock.items()))}, 1)
+                                                   'lock': dict(sorted(lock.items())), 'notes': dict(sorted(plan['notes'].items()))}, 1)
             with open(f'{BACKUP}/README.md', 'w', encoding='utf-8', newline='\n') as f:
                 f.write(BACKUP_README)
             _backup_git('add', '-A', '-f', '.')
@@ -2737,8 +2879,9 @@ def backup_run(choices=None, rev=None, reviewed=False):
             s = load_state()
             for a in get_agents():
                 s['agents'][a] = agents.get(a, [])
+            s['notes'] = plan['notes']
             log += sync(s)
-            cfg.update(units=base_units, cells=sorted(map(list, _cells(load_state()))), at=time.strftime('%Y-%m-%d %H:%M:%S'))
+            cfg.update(notes=plan['notes'], units=base_units, cells=sorted(map(list, _cells(load_state()))), at=time.strftime('%Y-%m-%d %H:%M:%S'))
             _save_json(BACKUP_CFG, cfg, 1)
             return {'done': True, 'log': log, 'errors': errors, 'sent': len(up), 'got': len(down) - len(errors),
                     'plan': _public_plan(cfg, _backup_plan(cfg))}
@@ -3599,13 +3742,13 @@ def api_data(update_info=None):
                        'native': sorted(n for n, k in sc.items() if k in ('native', 'external')),
                        'builtin': sorted(n for n, k in sc.items() if k == 'builtin'),
                        'plugins': _scan_agent_plugins(a)})
-    skills = []
+    skills, notes = [], _notes(s)
     for n, v in cat.items():
         repo = resolve_repo_url(n, v, lock.get(n), pack_remotes)
         skills.append({
             'name': n, 'desc': v['desc'], 'origin': v['origin'], 'source': v['source'],
             'pack': v['pack'], 'path': _tilde(v['path']),
-            'repoUrl': repo or None,
+            'repoUrl': repo or None, 'note': notes.get(n, ''),
         })
     data = {'agents': agents, 'skills': skills, 'rollbacks': rollbacks(cat)}
     updates = update_info if update_info is not None else s.get('updates')
@@ -3816,8 +3959,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/trash/restore':  # {id}
                 log = restore_trash(body.get('id') or '')
                 self.send(200, {'log': log, 'items': trash_items(), 'data': api_data()})
-            elif path == '/api/trash/empty':
-                empty_trash()
+            elif path == '/api/trash/empty':  # {}: everything, {id}: one item, {days}: only the older ones
+                if 'id' in body:
+                    empty_trash(item_id=str(body['id']))
+                elif 'days' in body:
+                    empty_trash(days=body['days'])
+                else:
+                    empty_trash()
                 self.send(200, {'items': trash_items()})
             elif path == '/api/backup/status':  # {fetch}
                 self.send(200, backup_status(bool(body.get('fetch'))))
@@ -3843,6 +3991,11 @@ class Handler(BaseHTTPRequestHandler):
                 except SystemExit as e:   # changed by someone else since the checks above
                     raise ValueError(str(e))
                 self.send(200, {'log': log, 'data': api_data()})
+            elif path == '/api/skill':  # {name, version}: what it says
+                self.send(200, read_skill(body.get('name'), body.get('version')))
+            elif path == '/api/note':  # {name, note}: an empty note removes it
+                set_note(body.get('name'), body.get('note'))
+                self.send(200, {'data': api_data()})
             elif path == '/api/pack':
                 out = pack(body['agent'])
                 _show_in_files(out)
@@ -3852,6 +4005,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'log': log, 'data': api_data(), 'doctor': doctor_report()})
             elif path == '/api/adopt/diff':  # {name, a, b}: two versions of one skill
                 self.send(200, adopt_diff(body.get('name'), body.get('a'), body.get('b')))
+            elif path == '/api/adopt/repo':  # {url}: which loose skills are from this repository?
+                self.send(200, adopt_repo_plan(body.get('url') or ''))
+            elif path == '/api/adopt/repo/diff':  # {token, name}
+                self.send(200, adopt_repo_diff(body.get('token') or '', body.get('name')))
+            elif path == '/api/adopt/repo/take':  # {token, names}
+                res = adopt_from_repo(body.get('token') or '', body.get('names'))
+                self.send(200, {**res, 'data': api_data(), 'doctor': doctor_report()})
             elif path == '/api/adopt':  # {items: [{name, version, to}]}
                 res = adopt(body.get('items'))
                 self.send(200, {**res, 'data': api_data(), 'doctor': doctor_report()})
@@ -3915,7 +4075,7 @@ def _confirm_takeover(yes):
          [f'{m["from"]}  ->  {m["to"]}' + ('（已有同名的，旧的那份进回收站）' if m['replaces'] else '') for m in plan['moves']]),
         (f'\n会清掉的 {len(plan["dead"])} 条失效快捷方式：', [f'{x["path"]}  ->  {x["target"]}' for x in plan['dead']]),
         ('\n注意：下面这些的源文件夹不见了。如果是临时移走的，请先放回去再继续：', [x['target'] for x in plan['lost']]),
-        ('\n留在原处不动，以后可以到面板的「种子」页收进来：', [x['path'] for x in plan['stays']]),
+        ('\n留在原处不动，以后可以到面板的「待处理」页收进来：', [x['path'] for x in plan['stays']]),
     ):
         if rows:
             print(title, *(f'  {r}' for r in dict.fromkeys(rows)), sep='\n')
