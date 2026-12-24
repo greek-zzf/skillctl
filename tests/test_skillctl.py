@@ -69,6 +69,37 @@ class Base(unittest.TestCase):
 
 
 class Cli(Base):
+    def test_empty_only_a_part_of_the_trash(self):
+        day = lambda n: time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() - n * 86400))
+        for stamp, name in ((day(45), 'old'), (day(31), 'older-than-a-month'), (day(3), 'fresh'), (day(3), 'fresh-too')):
+            skill(STORE / '_hub/trash' / stamp / 'skill-sources/mine' / name)
+        names = lambda: sorted(x['name'] for x in sk.trash_items())
+        for bad in ({'days': 0}, {'days': None, 'item_id': 'no/such'}, {'days': '30'}, {'item_id': '../state.json'}):
+            with self.assertRaises(ValueError):
+                sk.empty_trash(**bad)
+        self.assertEqual(len(names()), 4)
+        sk.empty_trash(days=30)
+        self.assertEqual(names(), ['fresh', 'fresh-too'])
+        self.assertEqual(len(os.listdir(STORE / '_hub/trash')), 1, 'no empty folders stay behind')
+        sk.empty_trash(item_id=next(x['id'] for x in sk.trash_items() if x['name'] == 'fresh'))
+        self.assertEqual(names(), ['fresh-too'])
+        sk.empty_trash()
+        self.assertEqual(names(), [])
+
+    def test_read_a_skill_before_using_it(self):
+        src = skill(STORE / 'mine/solo')
+        (src / 'scripts').mkdir(); (src / 'scripts/run.py').write_text('x', encoding='utf-8')
+        r = sk.read_skill('solo')
+        self.assertIn('正文', r['text'])
+        self.assertEqual((r['files'], r['cut']), (['SKILL.md', 'scripts/run.py'], False))
+        skill(HOME / '.claude/skills/loose', '散落的')
+        self.state(claude=[])
+        version = sk.adopt_plan()[0]['versions'][0]['id']
+        self.assertIn('散落的', sk.read_skill('loose', version)['text'])
+        for bad in (('nobody',), ('loose', 'x'), ('../solo',)):
+            with self.assertRaises(ValueError):
+                sk.read_skill(*bad)
+
     def test_a_note_is_only_for_the_panel(self):
         src = skill(STORE / 'vendor' / 'solo')
         before = (src / 'SKILL.md').read_bytes()

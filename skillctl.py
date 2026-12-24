@@ -630,10 +630,7 @@ def restore_trash(item_id):
         trash(dst)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     _move(src, dst)
-    parent = os.path.dirname(src)
-    while parent != TRASH and not [n for n in os.listdir(parent) if n != TRASH_NOTE]:
-        _rmtree(parent)
-        parent = os.path.dirname(parent)
+    _drop_empty_trash_folders(src)
     names = {n for n, v in catalog().items() if _is_under(v['path'], dst)}
     for a, was_on in (note.get('agents') or {}).items():
         s['agents'][a] = s['agents'].get(a, []) + [n for n in was_on if n in names]
@@ -641,10 +638,29 @@ def restore_trash(item_id):
     return [f'已恢复 {name}'] + sync(s)
 
 
+def _drop_empty_trash_folders(taken):
+    parent = os.path.dirname(taken)
+    while parent != TRASH and not [n for n in os.listdir(parent) if n != TRASH_NOTE]:
+        _rmtree(parent)
+        parent = os.path.dirname(parent)
+
+
 @locked
-def empty_trash():
-    if os.path.isdir(TRASH):
-        _rmtree(TRASH)
+def empty_trash(item_id=None, days=None):
+    """Delete for good: everything, one item, or only what was thrown away more than `days` days ago."""
+    if item_id is None and days is None:
+        if os.path.isdir(TRASH):
+            _rmtree(TRASH)
+        return
+    if item_id is None and (type(days) is not int or days < 1):
+        raise ValueError('天数不对')
+    limit = time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() - days * 86400)) if item_id is None else ''
+    gone = [x['id'] for x in trash_items() if (x['at'] < limit if item_id is None else x['id'] == item_id)]
+    if item_id is not None and not gone:
+        raise ValueError('回收站里找不到这一项，可能已经恢复或清空')
+    for i in gone:
+        _rmtree(f'{TRASH}/{i}')
+        _drop_empty_trash_folders(f'{TRASH}/{i}')
 
 
 def _merge_lock(entries):
@@ -1549,6 +1565,25 @@ def _loose(names=None):
     return out
 
 
+def read_skill(name, version=None):
+    """What is in a skill, to read before switching it on. With `version` it is one of the loose copies."""
+    if version is None:
+        cat = catalog()
+        if name not in cat:
+            raise ValueError(f'找不到 skill: {name}')
+        items = _skill_dir_snapshot(cat[name]['path'])[0] or {}
+    else:
+        g = next(iter(_loose({name})), None)
+        if not g or version not in g['versions']:
+            raise ValueError(STALE.format(name))
+        items = g['versions'][version]['items']
+    kind, data = items.get('SKILL.md', ('', None))
+    if kind != 'file':
+        raise ValueError('没读到 SKILL.md，请打开文件夹看看')
+    text, files = data.decode('utf-8', 'replace'), sorted(_fwd(k) for k, v in items.items() if v[0] != 'dir')
+    return {'name': name, 'text': text[:READ_MAX], 'cut': len(text) > READ_MAX, 'files': files[:200], 'more': max(0, len(files) - 200)}
+
+
 def _version_id(items):
     h = hashlib.sha256()
     for rel, (kind, data) in sorted(items.items()):
@@ -1581,6 +1616,7 @@ def adopt_plan():
                                for i, v in g['versions'].items()]} for g in _loose()]
 
 
+READ_MAX = 200_000
 STALE = '{} 的内容刚刚变了，请重新打开清单看一下'
 
 
@@ -3923,8 +3959,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/trash/restore':  # {id}
                 log = restore_trash(body.get('id') or '')
                 self.send(200, {'log': log, 'items': trash_items(), 'data': api_data()})
-            elif path == '/api/trash/empty':
-                empty_trash()
+            elif path == '/api/trash/empty':  # {}: everything, {id}: one item, {days}: only the older ones
+                if 'id' in body:
+                    empty_trash(item_id=str(body['id']))
+                elif 'days' in body:
+                    empty_trash(days=body['days'])
+                else:
+                    empty_trash()
                 self.send(200, {'items': trash_items()})
             elif path == '/api/backup/status':  # {fetch}
                 self.send(200, backup_status(bool(body.get('fetch'))))
@@ -3950,6 +3991,8 @@ class Handler(BaseHTTPRequestHandler):
                 except SystemExit as e:   # changed by someone else since the checks above
                     raise ValueError(str(e))
                 self.send(200, {'log': log, 'data': api_data()})
+            elif path == '/api/skill':  # {name, version}: what it says
+                self.send(200, read_skill(body.get('name'), body.get('version')))
             elif path == '/api/note':  # {name, note}: an empty note removes it
                 set_note(body.get('name'), body.get('note'))
                 self.send(200, {'data': api_data()})

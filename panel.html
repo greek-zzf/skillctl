@@ -65,7 +65,7 @@ svg { display: block; flex: none; }
 .find:focus-within { box-shadow: inset 0 0 0 2.5px var(--sky); }
 .find kbd { padding: 0 7px; border-radius: 5px; background: var(--tint); color: var(--muted); font: 500 12px/20px var(--sans); }
 .find:focus-within kbd { display: none; }
-#filters { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+#filters { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; } #filters > * { flex: none; } #filters > .sel { flex: 0 1 auto; min-width: 104px; } #filters > .grow { flex: 1 1 0; } #filters > .note, #filters > .linkish { white-space: nowrap; }
 .sel { height: 40px; min-width: 0; max-width: 220px; padding: 0 32px 0 13px; border: 0; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #C9C5E6; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23120B4A' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; appearance: none; font-weight: 500; text-overflow: ellipsis; cursor: pointer; }
 .sel.set { box-shadow: inset 0 0 0 2px var(--sky); color: var(--sky); font-weight: 600; }
 .note { color: var(--muted); font-size: 13.5px; }
@@ -107,16 +107,16 @@ main { position: relative; overflow: auto; overscroll-behavior: contain; }
 .li { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 12px; }
 .li:hover { background: var(--tint); }
 .li[aria-pressed=true] { background: var(--sky); color: #fff; }
-.li b { display: block; font-size: 14.5px; line-height: 20px; } .li small { display: block; font-size: 12.5px; line-height: 17px; color: var(--muted); }
+.li b { display: block; font-size: 14.5px; line-height: 20px; } .li small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
 .li[aria-pressed=true] small { color: var(--dim); }
 .li[aria-pressed=true] .lgs { padding: 4px 6px; margin-right: -6px; border-radius: 8px; background: #fff; } .li[aria-pressed=true] .lgs small { color: var(--muted); }
 .li mark, .rw mark, .r mark { background: #FFE07A; color: var(--ink); border-radius: 3px; }
 .detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 24px 20px 12px; }
 .d-head { flex: none; display: flex; align-items: flex-start; gap: 18px; padding: 0 4px 12px; }
 .d-head h1 { font-size: clamp(26px, 2.6vw, 38px); line-height: 1.15; overflow-wrap: anywhere; }
-.d-head .src { margin-top: 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.d-head .src .linkish { margin-left: 10px; padding: 0; } .d-head .src { margin-top: 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .d-head .desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 6px; max-width: 74ch; font-size: 14px; line-height: 1.55; } .d-head .desc.open { -webkit-line-clamp: 12; }
-.mynote { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; text-align: left; } .mynote b { font-size: 15px; } .mynote small { flex: none; color: var(--sky); font-size: 13px; } .mynote:hover small { text-decoration: underline; } .mynote b + small { margin: 0; } .mynote:has(b) + .desc { color: var(--muted); }
+.mynote { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; text-align: left; } .mynote b { font-size: 15px; } .mynote small { flex: none; color: var(--sky); font-size: 13px; } .mynote:hover small { text-decoration: underline; } .mynote:has(b) + .desc { color: var(--muted); }
 .acts { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 330px; }
 
 /* the one picture: this skill and its AIs */
@@ -157,12 +157,13 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
 .p-head { display: flex; align-items: center; gap: 14px; padding: 2px 0 14px; } .p-head h1 { font-size: 30px; line-height: 1.2; white-space: nowrap; } .p-head p { color: var(--muted); max-width: 62ch; }
 .rows { border-radius: 18px; background: var(--card); } .rows > li + li { border-top: 1px solid var(--line); } .rows + h2, .page > h2 { margin: 18px 0 8px; font-size: 15px; font-weight: 600; } .page > h2 + p { margin: -6px 0 8px; color: var(--muted); }
 .r { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; } .rx { border-top: 1px dashed var(--line); }
-.r b { font-size: 14.5px; overflow-wrap: anywhere; } .r .d { font-size: 12.5px; line-height: 17px; color: var(--muted); } .r .acts { max-width: none; flex-wrap: nowrap; }
-.r .c1 { flex: 1 1 260px; min-width: 0; } .r .c2 { flex: 0 0 auto; } .r .when { flex: none; width: 104px; font-size: 13px; color: var(--muted); } .r .path { flex: 0 1 330px; min-width: 0; font: 400 12px/1.5 var(--mono); color: var(--muted); }
+.r b { font-size: 14.5px; overflow-wrap: anywhere; } .r .d { font-size: 13px; line-height: 18px; color: var(--muted); } .r .acts { max-width: none; flex-wrap: nowrap; }
+.r .c1 { flex: 1 1 260px; min-width: 0; } .r .c2 { flex: 0 0 auto; } .r .when { flex: none; width: 104px; font-size: 13px; color: var(--muted); } .r .path { flex: 0 1 330px; min-width: 0; font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
 .path { overflow-wrap: anywhere; }
 .rx { padding: 6px 16px 14px 46px; background: #FBFAFF; } .rx li { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 13px; } .rx li + li { border-top: 1px dashed var(--line); }
 .why { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; } .why:empty { display: none; } .r > .lgs { flex-wrap: wrap; }
-@media (min-width: 1121px) { .r.sg { display: grid; grid-template-columns: minmax(0, 1fr) 176px 196px 268px 34px; } .r.sg .why:empty { display: block; } .r.sg .seg { justify-self: start; } .r.wd { display: grid; grid-template-columns: minmax(0, 1fr) 150px 484px; } .r.lf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px) 142px 48px 72px; } .r.lf .when { width: auto; } }
+@media (min-width: 1000px) { .r.sg { display: grid; grid-template-columns: minmax(0, 1fr) 176px 196px 268px 34px; } .r.sg .why:empty { display: block; } .r.sg .seg { justify-self: start; } .r.wd { display: grid; grid-template-columns: minmax(0, 1fr) 176px 270px; } }
+@media (min-width: 1121px) { .r.lf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px) 142px 48px 62px 92px; } .r.lf .when { width: auto; } }
 .seg { flex: none; display: inline-flex; padding: 3px; border-radius: 12px; background: var(--tint); } .seg button { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; } .seg button:not(:disabled):not([aria-pressed=true]):hover { color: var(--ink); } .seg button[aria-pressed=true] { background: var(--sky); color: #fff; }
 .seg.views { padding: 3px; border-radius: 12px; } .seg.views button { height: 34px; font-size: 14px; } .seg.views i { font: 600 12px/18px var(--sans); padding: 0 5px; margin-left: 3px; border-radius: 9px; background: var(--soil); color: var(--ink); }
 .claim li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 0; border-top: 1px solid var(--line); } .claim label { flex: 1 1 300px; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: pointer; } .claim b { display: block; } .claim small { display: block; font-size: 13px; color: var(--muted); }
@@ -182,6 +183,7 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
 
 /* ---------------------------------------------------------------- backup */
 .bk { height: 100%; min-height: 430px; padding-top: 20px !important; display: grid; grid-template-columns: minmax(280px, 34%) minmax(0, 1fr); gap: 22px; padding: 4px 24px 18px; }
+.bk.off { grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); align-items: start; height: auto; } .bk.off .plot { height: 300px; } .bk.off .row, .bk.off .facts { max-width: 600px; } .bk.off .lede { max-width: 62ch; }
 .bk h1 { font-size: 34px; line-height: 1.2; } .bk .lede { margin-top: 8px; line-height: 1.7; } .bk ol, .bk .facts { margin-top: 16px; } .bk .facts li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
 .bk .plot { min-height: 0; background: var(--sky); } .bk .stage { position: absolute; left: 0; right: 0; bottom: 5%; width: 100%; height: 90%; overflow: visible; } .bk .stage text { font-family: var(--sans); font-weight: 600; }
 .row { display: flex; gap: 8px; }
@@ -217,7 +219,9 @@ dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px);
 .lines li { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .ais { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; } .ais button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 600; } .ais .lg { width: 24px; height: 24px; } .ais small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); } .ais button[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--leaf); background: #E2F8ED; } .ais button[aria-checked=false] .lg { filter: grayscale(1); opacity: .6; }
 
-#toast { position: fixed; left: 50%; bottom: 20px; z-index: 40; transform: translateX(-50%); max-width: min(680px, calc(100vw - 32px)); padding: 10px 18px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s; overflow-wrap: anywhere; }
+/* in the empty part of the header, where it hides nothing */
+#toast { position: fixed; right: 136px; top: 7px; z-index: 40; max-width: min(560px, calc(100vw - 32px)); padding: 9px 18px; border-radius: 20px; background: #fff; color: var(--ink); box-shadow: 0 4px 18px rgba(18, 11, 74, .3); font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s; overflow-wrap: anywhere; } #toast.act { pointer-events: auto; padding: 4px 5px 4px 18px; } #toast button { margin-left: 14px; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--sun); color: var(--ink); font-weight: 600; } 
+.md { max-width: 76ch; line-height: 1.7; overflow-wrap: anywhere; } .md p { margin: 8px 0; white-space: pre-line; } .md h3 { margin: 18px 0 4px; font-size: 17px; } .md h4 { margin: 14px 0 2px; font-size: 14.5px; } .md > :first-child { margin-top: 0; } .md code { padding: 1px 5px; border-radius: 5px; background: var(--tint); font: 400 .9em var(--mono); } .md pre { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--paper); font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; } .md pre.t { margin: 0; padding: 0 12px; border-radius: 0; } .mi { display: flex; gap: 9px; margin: 3px 0; } .mi i { flex: none; min-width: 14px; font-style: normal; color: var(--muted); }
 #progress { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(18, 11, 74, .56); } #progress.show { display: grid; }
 .progress-card { width: min(380px, calc(100vw - 40px)); padding: 22px 28px 24px; border-radius: 24px; background: var(--card); text-align: center; } .progress-card svg { margin: 0 auto 6px; } .progress-title { font-weight: 600; font-size: 17px; } .progress-sub { color: var(--muted); } .progress-time { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
 .grow-stem { stroke-dasharray: 60; animation: grow 1.8s ease-in-out infinite alternate; } @keyframes grow { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
@@ -225,6 +229,7 @@ dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px);
 /* ---------------------------------------------------------------- narrower windows */
 @media (max-width: 1120px) { .home { grid-template-columns: 320px minmax(0, 1fr); } .find { width: 296px; } .tab { padding: 0 9px; } .d-head { flex-direction: column; gap: 10px; } .acts { justify-content: flex-start; max-width: none; } .r .path { display: none; } }
 @media (max-width: 820px) {
+  #toast { right: 16px; left: 16px; top: auto; bottom: 16px; margin: auto; width: fit-content; }
   .top { height: auto; flex-wrap: wrap; padding: 8px 12px; } .tabs { order: 5; width: 100%; overflow-x: auto; } .top .grow { flex: 1; } .tools { flex-wrap: wrap; padding: 10px 12px 6px; } .find { width: 100%; } #filters { overflow-x: auto; padding: 3px; margin: -3px; } .legend { display: none; }
   .home { display: block; height: auto; } .list { padding: 0 8px 12px 12px; max-height: 42vh; border-bottom: 1.5px solid var(--line); } .detail { padding: 14px 12px 96px; } .plot { min-height: 400px; } .u-body { display: block; } .u-diff { margin-top: 12px; } .scroller { max-height: 60vh; }
   .page { padding: 0 12px 30px; } .p-head { display: block; } .r { flex-wrap: wrap; gap: 8px 12px; } .r .c1 { flex-basis: 100%; } .r .acts { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-start; } .sel { flex: 1 1 0; width: auto; min-width: 0; } .bk { display: block; height: auto; padding: 4px 12px 16px; } .bk .plot { height: 60vw; margin-top: 16px; } .bar { flex-wrap: wrap; padding: 10px 12px; } .bar .msg { flex-basis: 100%; } .tbl { padding: 0 12px 110px; }
@@ -288,7 +293,7 @@ let F = { src: 'all', ai: 'all' };   // what the lists show: one source; an AI i
 let order = store.get('order') === 'used' ? 'used' : 'name';   // how the lists are sorted
 let folded = new Set();            // groups folded in the table
 let sel = new Set();
-let pending = new Map();           // skill SEP agent -> target on/off
+let pending = new Map();           // skill SEP agent -> target on/off; only for many at once, one switch works at once
 let pendingOpen = false;
 let said = '';                     // what just happened, until the next step
 
@@ -297,15 +302,16 @@ const TOKEN = $('meta[name="skillctl-token"]').content;
 /** fetch() plus the page token that the server requires for writes. */
 const api = (path, opts = {}) => fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'X-Skillctl-Token': TOKEN } });
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const toast = t => {
-  const e = $('#toast'), up = $('#bar').childElementCount ? $('#bar').offsetHeight + 16 : 0;   // just above whatever is at the bottom
+const toast = (t, undo = null) => {
+  const e = $('#toast');
   e.textContent = t;
-  e.style.bottom = `${Math.max(20, up)}px`;
+  e.classList.toggle('act', !!undo);
+  if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '撤销'; b.title = 'Ctrl/⌘ + Z'; b.onclick = undo; e.append(b); }
   e.style.opacity = 1;
   clearTimeout(e._timer);
-  e._timer = setTimeout(hushToast, 2000 + Math.min(4000, t.length * 60));
+  e._timer = setTimeout(hushToast, undo ? 7000 : 2000 + Math.min(4000, t.length * 60));
 };
-const hushToast = () => { $('#toast').style.opacity = 0; };
+const hushToast = () => { $('#toast').style.opacity = 0; $('#toast').classList.remove('act'); };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---- a question in the page's own look. Resolves to true/false, or with `input` to the text (null = cancelled). */
@@ -705,11 +711,11 @@ function renderGarden() {
   if (found.length && !found.some(s => s.name === cur)) cur = (groups[0].skills[0]).name;
   if (!found.length) { $('#main').innerHTML = `<div class="page">${elseHtml()}<div class="empty"><b>${q ? '我的 skill 里没有' : '没有符合的'}</b>换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button></div></div>`; return; }
   const up = outdatedMap(), rm = removedMap(), s = skillOf(cur), old = !!$('.home');
-  const list = groups.map(g => `${g.id === 'q' ? '' : `<h2><span class="cut">${esc(groupTitle(g))}</span>${g.skills.length}</h2>`}${g.skills.map(x => `<button type="button" class="li" data-bulb="${esc(x.name)}" aria-pressed="${x.name === cur}"><span class="grow"><b class="cut" title="${esc(x.name)}">${lit(x.name)}</b><small class="cut">${about(x) ? lit(about(x)) : '没写说明'}</small></span>${rm[x.name] ? '<span class="pill rm">下架</span>' : up[x.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}${usersMarks(x.name, 4)}</button>`).join('')}`).join('');
+  const list = groups.map(g => `${g.id === 'q' ? '' : `<h2><span class="cut">${esc(groupTitle(g))}</span>${g.skills.length}</h2>`}${g.skills.map(x => `<button type="button" class="li" data-bulb="${esc(x.name)}" aria-pressed="${x.name === cur}" tabindex="${x.name === cur ? 0 : -1}"><span class="grow"><b class="cut" title="${esc(x.name)}">${lit(x.name)}</b><small class="cut">${about(x) ? lit(about(x)) : '没写说明'}</small></span>${rm[x.name] ? '<span class="pill rm">下架</span>' : up[x.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}${usersMarks(x.name, 4)}</button>`).join('')}`).join('');
   $('#main').innerHTML = `<div class="home"><nav class="list" id="list" aria-label="skill">${elseHtml()}${list}</nav>
     <section class="detail" aria-label="${esc(cur)}"><div class="d-head"><div class="grow"><h1 class="${headName(s.name)}">${esc(s.name)}</h1>
-        <p class="src">${esc(sourceText(s))}${s.repoUrl ? '，' + repoLinkHtml(s.repoUrl) : ''}</p>${s.note ? `<button type="button" class="mynote" data-note="${esc(cur)}" ${dis} title="改备注"><b>${esc(s.note)}</b><small>改备注</small></button>` : `<button type="button" class="mynote" data-note="${esc(cur)}" ${dis} title="搜索时也能搜到"><small>加一句自己的备注</small></button>`}<button type="button" class="desc" data-desc title="点一下看全">${esc(s.desc || '还没有写说明，AI 不知道什么时候该用它')}</button></div>
-      <div class="acts">${up[cur] || rm[cur] ? `<button type="button" class="btn btn-brand" data-sprout="${esc(cur)}">${rm[cur] ? '作者下架了，看看' : '有新版，看看'}</button>` : ''}
+        <p class="src">${esc(sourceText(s))}${s.repoUrl ? '，' + repoLinkHtml(s.repoUrl) : ''}${s.note ? '' : `<button type="button" class="linkish" data-note="${esc(cur)}" ${dis} title="用自己的话写一句，搜索时也能搜到">加备注</button>`}</p>${s.note ? `<button type="button" class="mynote" data-note="${esc(cur)}" ${dis} title="改备注"><b>${esc(s.note)}</b><small>改备注</small></button>` : ''}<button type="button" class="desc" data-desc title="点一下看全">${esc(s.desc || '还没有写说明，AI 不知道什么时候该用它')}</button></div>
+      <div class="acts"><button type="button" class="btn" data-read="${esc(cur)}" ${dis}>看说明</button>${up[cur] || rm[cur] ? `<button type="button" class="btn btn-brand" data-sprout="${esc(cur)}">${rm[cur] ? '作者下架了，看看' : '有新版，看看'}</button>` : ''}
         <button type="button" class="btn" data-reveal="${esc(s.path)}" title="${esc(s.path)}">打开文件夹</button>
         ${s.origin === 'vendor' ? `<button type="button" class="btn" data-fork="${esc(cur)}" ${dis} title="复制一份到 ~/skill-sources/mine，以后更新不会动它">留一份自己改</button>` : ''}
         ${flowerAgents().filter(a => isCloud(a) && baseOn(cur, a.id)).map(a => `<button type="button" class="btn" data-pack="${esc(a.id)}" ${dis}>打包给 ${esc(agentShort(a))}</button>`).join('')}
@@ -749,8 +755,47 @@ new ResizeObserver(() => {
 function flip(id) {
   if (isNative(cur, id)) { resolveNative(cur, id); return; }
   if (viaShared(cur, id) && !isOn(cur, id)) { said = `${nameOf(id)} 用的是“共用”里的那份。想关掉它，点下面的“共用”`; render(); return; }
-  setPending(cur, id, !isOn(cur, id));
+  flick(cur, id);
+}
+/* ---- one switch: it works at once, and there is a way back */
+let toSave = [], saving = false, lastFlick = null;
+function flick(skill, id) {
+  if (pending.has(key(skill, id))) { pending.delete(key(skill, id)); render(); } else switchNow(skill, id, !isOn(skill, id));
+}
+async function switchNow(skill, id, on, back = false) {
+  const a = agentById(id), pl = on && getAgentPlugin(a, skill);
+  if (pl && !back && !await ask({ title: `${nameOf(id)} 的插件里已经有它了`, body: `插件 ${formatPluginTag(pl)} 已经带了“${skill}”。再开一遍，AI 可能会读到两份，版本还可能不一样。`, yes: '还是要开' })) return;
+  a.enabled = on ? [...new Set([...a.enabled, skill])] : a.enabled.filter(n => n !== skill);   // seen at once, written right after
+  if (!on && isCloud(a)) setUploaded(id, [skill], false);
+  toSave.push({ agent: id, skill, on });
+  lastFlick = back ? null : { skill, id, on: !on };
+  said = '';
   render();
+  toast(back ? `撤销了，${nameOf(id)} ${on ? '又开着' : '又关掉'} ${skill}` : `${nameOf(id)} ${on ? '开了' : '关了'} ${skill}${on && isCloud(a) ? '，还要打包上传' : ''}`, back ? null : undoFlick);
+  saveSwitches();
+}
+function undoFlick() {
+  if (!lastFlick || busy) return;
+  const { skill, id, on } = lastFlick;
+  if (skillOf(skill) && isOn(skill, id) !== on) switchNow(skill, id, on, true);
+}
+async function saveSwitches() {
+  if (saving) return;
+  saving = true;
+  while (toSave.length) {
+    const changes = toSave.splice(0);
+    try {
+      const data = await postJson('/api/apply', { changes });
+      if (!toSave.length && !busy) { D = data.data; render(); }
+    } catch (e) {
+      toSave = [];
+      lastFlick = null;
+      try { const res = await api('/api/data'); if (res.ok) D = await res.json(); } catch { /* the message below says it */ }
+      render();
+      toast(`没成，已经恢复原样：${e instanceof TypeError ? '连不上 skillctl，请确认它还在运行' : e.message}`);
+    }
+  }
+  saving = false;
 }
 
 /* ---------------------------------------------------------------- 总表: every skill against every AI */
@@ -776,6 +821,24 @@ function renderAll() {
         return `<td><button type="button" class="cell ${cls}" data-cell="${esc(s.name)}" data-agent="${esc(a.id)}" aria-pressed="${knows(s.name, a.id)}" aria-label="${esc(what)}" title="${esc(what)}" ${isBuiltin(s.name, a.id) ? 'disabled' : dis}>${text}</button></td>`;
       }).join('')}</tr>`).join('')}`;
     }).join('')}</tbody></table>`;
+  roam();
+}
+/** One Tab stop for the whole table; inside it the arrow keys move. */
+let roamAt = { skill: '', col: 1 };
+const rowStops = tr => [...tr.querySelectorAll('input, .nm button, .cell')];
+function roam() {
+  const rows = [...document.querySelectorAll('.rw')], name = tr => tr.querySelector('[data-pick]').dataset.pick;
+  rows.forEach(tr => rowStops(tr).forEach(x => { x.tabIndex = -1; }));
+  const tr = rows.find(x => name(x) === roamAt.skill) || rows[0], stop = tr && (rowStops(tr)[roamAt.col] || rowStops(tr)[1]);
+  if (stop) stop.tabIndex = 0;
+}
+function roamBy(el, key) {
+  const rows = [...document.querySelectorAll('.rw')], tr = el.closest('.rw');
+  let r = rows.indexOf(tr), c = rowStops(tr).indexOf(el);
+  const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[key];
+  do { r += dr; c += dc; } while (rows[r] && rowStops(rows[r])[c] && rowStops(rows[r])[c].disabled);
+  const to = rows[r] && rowStops(rows[r])[c];
+  if (to) { el.tabIndex = -1; to.tabIndex = 0; to.focus(); }
 }
 
 /* ---- which AIs to show */
@@ -797,7 +860,8 @@ function pendingRows() {
 function pendingHtml(short) {
   const rows = pendingRows(), dis = busy ? 'disabled' : '', first = rows.slice(0, 2).map(x => `${nameOf(x.agent)} ${x.on ? '开' : '关'} ${x.skill}`).join('，');
   return (pendingOpen ? `<ul class="plist" aria-label="还没确认的改动">${rows.map(x => `<li><span class="pill ${x.on ? 'up' : 'rm'}">${x.on ? '开' : '关'}</span><span class="grow" style="overflow-wrap:anywhere">${esc(x.skill)}</span>${logoOf(x.agent)}<span>${esc(nameOf(x.agent))}</span><button type="button" class="linkish" data-undo="${esc(x.skill)}" data-undo-agent="${esc(x.agent)}" ${dis}>撤回</button></li>`).join('')}</ul>` : '')
-    + (short ? '' : `<p class="msg" aria-live="polite">${rows.length} 处改动，确认后生效<small class="cut">${esc(first)}${rows.length > 2 ? '……' : ''}</small></p><button type="button" class="btn" data-pending="details" aria-expanded="${pendingOpen}">${pendingOpen ? '收起清单' : '看清单'}</button><button type="button" class="btn" data-pending="discard" ${dis}>恢复原样</button>`)
+    + (short ? '' : `<p class="msg" aria-live="polite">${rows.length} 处改动，确认后生效<small class="cut">${esc(first)}${rows.length > 2 ? '……' : ''}</small></p>`)
+    + `<button type="button" class="btn" data-pending="details" aria-expanded="${pendingOpen}">${pendingOpen ? '收起清单' : '看清单'}</button>${short ? '' : `<button type="button" class="btn" data-pending="discard" ${dis}>恢复原样</button>`}`
     + `<button type="button" class="btn btn-wait" data-pending="apply" ${dis}>确认 ${rows.length} 处</button>`;
 }
 function pickBar() {
@@ -1279,8 +1343,8 @@ function seedRow(g, dis) {
     ${g.needs.length ? `<span class="pill wait" title="搬走后可能失效">用到旁边的 ${esc(g.needs[0])}</span>` : g.unsure ? '<span class="pill wait">可能是工具自带的</span>' : ''}</span>
     <span class="seg" role="group" aria-label="${esc(g.name)} 归到">${to.map(t => `<button type="button" data-put="${t}" data-seed="${esc(g.name)}" aria-pressed="${!!r && r.to === t}" ${dis}>${POTS[t]}</button>`).join('')}</span>
     <button type="button" class="btn btn-sm" data-more="${esc(g.name)}" aria-expanded="${open}" aria-label="${esc(g.name)} 更多操作" style="padding:0 9px">⋯</button></div>
-    ${open ? `<div class="rx"><ul>${g.versions.flatMap(v => v.where).map(x => `<li>${logoOf(x.agent)}<span>${esc(nameOf(x.agent))}</span><span class="path mono grow">${esc(x.path)}</span></li>`).join('')}</ul>${r && seedOutcome(g, r.to, r.version) ? `<p class="note" style="margin:6px 0">${esc(seedOutcome(g, r.to, r.version))}</p>` : ''}
-      <div class="acts" style="justify-content:flex-start;max-width:none;margin-top:8px"><button type="button" class="btn btn-sm" data-hold="reveal" ${dis}>打开文件夹</button><button type="button" class="btn btn-sm" data-hold="ignore" ${dis}>先别提醒</button><button type="button" class="btn btn-sm btn-danger" data-hold="trash" ${dis}>不要了</button></div></div>` : ''}</li>`;
+    ${open ? `<div class="rx"><ul>${ids.flatMap(id => g.versions.flatMap(v => v.where).filter(x => x.agent === id)).map(x => `<li>${logoOf(x.agent)}<span>${esc(nameOf(x.agent))}</span><span class="path mono grow">${esc(x.path)}</span></li>`).join('')}</ul>${r && seedOutcome(g, r.to, r.version) ? `<p class="note" style="margin:6px 0">${esc(seedOutcome(g, r.to, r.version))}</p>` : ''}
+      <div class="acts" style="justify-content:flex-start;max-width:none;margin-top:8px"><button type="button" class="btn btn-sm" data-hold="read" ${dis}>看说明</button><button type="button" class="btn btn-sm" data-hold="reveal" ${dis}>打开文件夹</button><button type="button" class="btn btn-sm" data-hold="ignore" ${dis}>先别提醒</button><button type="button" class="btn btn-sm btn-danger" data-hold="trash" ${dis}>不要了</button></div></div>` : ''}</li>`;
 }
 function renderSeeds() {
   if (!SD || (sdStamp !== seedStamp() && !busy)) loadSeeds();
@@ -1386,6 +1450,7 @@ function openClaim() {
 async function holdSeed(what) {
   const name = SD.open, its = looseIssues().filter(it => it.name === name);
   if (!its.length) return;
+  if (what === 'read') { const g = seedGroup(name); if (g) readSkill(name, seedVersion(g) || newest(g).id); return; }
   if (what === 'reveal') { await runDoctorFix({ action: 'reveal', path: its[0].path }, '正在打开文件夹…'); return; }
   if (what === 'trash' && !await ask({ title: `不要“${name}”了？`, body: `会把 ${its.map(it => shortAgentLabel(it.scope)).join('、')} 里的这份放进回收站，随时能恢复。`, yes: '放进回收站', danger: true })) return;
   for (const it of its) await runDoctorFix(what === 'ignore' ? { action: 'ignore', key: it.key } : { action: 'trash_entry', scope: 'agent', agentId: it.agentId, name }, '正在处理…');
@@ -1415,7 +1480,7 @@ function renderSprouts() {
   const { ready, failed, back } = upEntries(), all = [...ready, ...failed, ...back].filter(hit), dis = busy ? 'disabled' : '', at = D.updates && D.updates.checked_at;
   if (!all.some(x => x.id === UP.sel)) UP = { sel: all.length ? all[0].id : null, tab: null };
   const g = ready.find(x => x.id === UP.sel), bad = failed.find(x => x.id === UP.sel), old = !g && !bad && rollbackOf(UP.sel);
-  const li = (x, note, pill) => `<button type="button" class="li" data-up="${esc(x.id)}" aria-pressed="${UP.sel === x.id}"><span class="grow"><b class="cut">${lit(x.title)}</b><small class="cut">${esc(note)}</small></span>${pill}</button>`;
+  const li = (x, note, pill) => `<button type="button" class="li" data-up="${esc(x.id)}" aria-pressed="${UP.sel === x.id}" tabindex="${UP.sel === x.id ? 0 : -1}"><span class="grow"><b class="cut">${lit(x.title)}</b><small class="cut">${esc(note)}</small></span>${pill}</button>`;
   const part = (title, rows) => rows.length ? `<h2>${title} ${rows.length}</h2>${rows.join('')}` : '';
   const list = part('有新版', ready.filter(hit).map(x => li(x, x.names.length ? (x.git ? `整个仓库一起换，共 ${x.names.length + x.removed.length} 个 skill` : '单个 skill') : '作者把它删掉了', x.names.length ? '<span class="pill up">新版</span>' : '<span class="pill rm">下架</span>')))
     + part('没查成', failed.filter(hit).map(x => li(x, x.error, '<span class="pill rm">出错</span>'))) + part('换过的，还能换回来', back.filter(hit).map(x => li(x, `${x.at} 换的`, '')));
@@ -1429,7 +1494,7 @@ function renderSprouts() {
     const anyHidden = files.length > 0 && diffFiles(files, () => false).hidden;
     head = `<div class="grow"><h1 class="${headName(g.title)}">${esc(g.title)}</h1><p class="src">${gone ? '不会再有新版，手里的照常能用' : pv.loading ? '正在和作者的最新版逐个文件对比…' : pv.error ? '' : `${files.length + (pv.more || 0)} 个文件有变化，新增 ${sum('add')} 行，删掉 ${sum('del')} 行`}</p></div>
       <div class="acts" style="max-width:none">${(skillOf(mine) || {}).origin === 'mine' ? '' : `<button type="button" class="btn ${gone ? 'btn-brand' : ''}" data-fork="${esc(mine)}" ${dis} title="复制一份到 ~/skill-sources/mine，以后更新不会动它">${gone ? '变成自己的' : total > 1 ? `留一份 ${esc(mine)} 自己改` : '留一份自己改'}</button>`}
-        <button type="button" class="btn ${gone ? 'btn-danger' : 'btn-brand'}" data-swap ${dis || (pv.loading ? 'disabled' : '')} title="${gone ? '' : '换完不满意，还能换回来'}">${gone ? '放进回收站' : g.removed.length ? `更新，同时删掉 ${g.removed.length} 个` : total > 1 ? `换成新的，共 ${total} 个` : '换成新的'}</button></div>`;
+        <button type="button" class="btn ${gone ? 'btn-danger' : 'btn-brand'}" data-swap ${dis || (pv.loading ? 'disabled' : '')} title="${gone ? '' : '换完不满意，还能换回来'}">${gone ? '放进回收站' : g.removed.length ? `更新，同时删掉 ${g.removed.length} 个` : total > 1 ? `更新，共 ${total} 个` : '更新'}</button></div>`;
     body = gone ? `<div class="page" style="padding:0 4px"><p style="max-width:62ch">${g.git ? `作者从仓库里删掉了 ${esc(g.removed.join('、'))}。` : '作者把它从仓库里删掉了。'}想继续用，点“变成自己的”，以后自己改。不想要了，就放进回收站。</p><div style="margin-top:14px">${using(g.removed)}</div></div>`
       : `<div class="u-body"><div class="u-info">${pv.error ? `<div class="alert rm">没读到改动：${esc(pv.error)}</div>` : ''}
         ${anyHidden ? '<div class="alert rm">改动里有看不见的特殊字符（已用 U+ 标出），可能被用来藏指令，请看清楚再换</div>' : ''}
@@ -1463,18 +1528,18 @@ PAGES.sprouts = {
 async function runUpdate(g, reviewed) {
   const gone = !g.names.length;
   if (gone && !await ask({ title: `把“${g.removed.join('、')}”放进回收站？`, body: '所有 AI 都不再用它。随时能恢复。', yes: '放进回收站', danger: true })) return;
-  if (!gone && upCache[upKey(g)] && upCache[upKey(g)].error && !await ask({ title: '没看到改动内容，还要换吗？', body: '这次没读到新版改了什么。换完不满意，还能换回来。', yes: '还是要换' })) return;
+  if (!gone && upCache[upKey(g)] && upCache[upKey(g)].error && !await ask({ title: '没看到改动内容，还要更新吗？', body: '这次没读到新版改了什么。换完不满意，还能换回来。', yes: '还是要更新' })) return;
   if (!gone && g.removed.length) {
     const inUse = g.removed.filter(n => users(n).length), some = (list, max) => `${list.slice(0, max).join('、')}${list.length > max ? ` 等 ${list.length} 个` : ''}`;
     if (!await ask({ title: `更新“${g.title}”，会同时删掉 ${g.removed.length} 个 skill`, body: `作者在新版里删掉了：${some(g.removed, 8)}。\n\n${inUse.length ? `其中 ${inUse.length} 个你正在用：${inUse.slice(0, 6).map(n => `${n}（${users(n).map(agentShort).join('、')}）`).join('；')}${inUse.length > 6 ? ' 等' : ''}。想留着，先点“算了”，再给它“留一份自己改”。` : '它们都没有 AI 在用。'}\n\n删掉的在回收站里，更新后也能整个换回旧版。`, yes: `更新，删掉 ${g.removed.length} 个`, danger: true })) return;
   }
-  await withProgress(gone ? '正在放进回收站…' : '正在换新…', gone ? '' : '从作者那里取新版，可能要几分钟，请不要关闭页面', '没换成', async () => {
+  await withProgress(gone ? '正在放进回收站…' : '正在更新…', gone ? '' : '从作者那里取新版，可能要几分钟，请不要关闭页面', '没更新成', async () => {
     const data = await postJson('/api/update', { skills: [...g.names, ...g.removed], rev: reviewed && reviewed.rev });
     const n = (data.updated || []).length, r = (data.removed || []).length;
     const why = (data.log || []).find(x => x.startsWith('✗'));
     D = data.data;
     Object.keys(uploads).forEach(id => setUploaded(id, data.updated || [], false));   // what was uploaded is the old version now
-    said = n || r ? [n && `换好了 ${n} 个，不满意还能换回来`, r && `${r} 个放进了回收站`].filter(Boolean).join('，') : `没换成。${why ? why.slice(2) : ''}`;
+    said = n || r ? [n && `更新了 ${n} 个，不满意还能换回旧版`, r && `${r} 个放进了回收站`].filter(Boolean).join('，') : `没更新成。${why ? why.slice(2) : ''}`;
     UP = { sel: rollbackOf(g.id) ? g.id : null, tab: null };   // stay here, with the way back in reach
     loadTrash();
   });
@@ -1525,11 +1590,12 @@ function renderWeeds() {
     : `<div class="p-head"><h1 class="head">${weedFilter === 'all' ? '该拔的草' : weedFilter === 'ignored' ? '先不管的' : '工具自带的'}</h1><p>${weedFilter === 'all' ? '自动查出来的小毛病，每条都写了是怎么回事。拿不准的点“先不管”，不影响使用。' : weedFilter === 'ignored' ? '你说过先不管，不会再提醒。' : '这些归工具自己管，skillctl 不会动它们。'}</p></div>${elseHtml()}
       <ul class="rows">${shownIssues.map((list, i) => {
         const it = list[0], ids = inOrder(list.map(x => x.agentId).filter(Boolean)), [what, hint] = weedText(it), open = weedOpen === weedKey(it);
+        const acts = issueActionsHtml(it, i, {}).split('</button>').filter(Boolean).map(x => x + '</button>'), first = it.kind === 'conflict' ? 2 : 1;
         return `<li><div class="r wd"><div class="c1"><b>${lit(it.name || it.scope || '')}</b> <span class="pill ${['broken', 'missing', 'conflict'].includes(it.kind) ? 'rm' : ''}">${KINDS[it.kind] || esc(it.kind)}</span>
             <div>${esc(what)}</div>${hint ? `<div class="d">${esc(hint)}</div>` : ''}${list.length === 1 ? issueCompareHtml(it) : ''}</div>
           ${ids.length ? `<span class="lgs c2" title="${esc(ids.map(nameOf).join('、'))}">${ids.map(id => logoOf(id)).join('')}<span class="sr">在 ${esc(ids.map(nameOf).join('、'))} 里</span></span>` : '<span></span>'}
-          <div class="acts">${issueActionsHtml(it, i, {})}<button type="button" class="btn btn-sm" data-where="${esc(weedKey(it))}" aria-expanded="${open}">${list.length > 1 ? `在 ${list.length} 处` : '在哪'}</button></div></div>
-          ${open ? `<div class="rx"><ul>${list.map(x => `<li>${x.agentId ? logoOf(x.agentId) : ''}<span style="flex:none">${esc(x.agentId ? nameOf(x.agentId) : shortAgentLabel(x.scope || ''))}</span><span class="path mono grow">${esc([x.path, x.altPath].filter(Boolean).join('  和  '))}</span></li>`).join('')}</ul></div>` : ''}</li>`;
+          <div class="acts">${acts.slice(0, first).join('')}<button type="button" class="btn btn-sm" data-where="${esc(weedKey(it))}" aria-expanded="${open}">${open ? '收起' : list.length > 1 ? `更多，共 ${list.length} 处` : '更多'}</button></div></div>
+          ${open ? `<div class="rx"><ul>${(o => list.slice().sort((x, y) => o.indexOf(x.agentId) - o.indexOf(y.agentId)))(ids).map(x => `<li>${x.agentId ? logoOf(x.agentId) : ''}<span style="flex:none">${esc(x.agentId ? nameOf(x.agentId) : shortAgentLabel(x.scope || ''))}</span><span class="path mono grow">${esc([x.path, x.altPath].filter(Boolean).join('  和  '))}</span></li>`).join('')}</ul>${acts.length > first ? `<div class="acts" style="justify-content:flex-start;max-width:none;margin-top:8px">${acts.slice(first).join('')}</div>` : ''}</div>` : ''}</li>`;
       }).join('')}</ul>`}</div>`;
 }
 PAGES.weeds = {
@@ -1647,7 +1713,7 @@ function renderBackup() {
     }
   }
   const err = bkError ? `<div class="alert rm" style="margin-top:14px">${esc(bkError)}</div>` : '';
-  $('#main').innerHTML = `<div class="bk"><div style="overflow-y:auto;padding-right:6px">${on ? `<h1 class="head">温室里留着一份</h1><p class="lede">换了电脑，或者电脑坏了，都能从你的私人 GitHub 仓库里原样恢复。</p>
+  $('#main').innerHTML = `<div class="bk ${on ? '' : 'off'}"><div style="overflow-y:auto;padding-right:6px">${on ? `<h1 class="head">温室里留着一份</h1><p class="lede">换了电脑，或者电脑坏了，都能从你的私人 GitHub 仓库里原样恢复。</p>
         <p style="margin-top:4px;overflow-wrap:anywhere">${/^https:/.test(BK.url) ? repoLinkHtml(BK.url) : esc(BK.url)}</p>${err}`
       : `<h1 class="head">搭一间温室吧</h1><p class="lede">把自己的 skill 和每个 AI 的开关存一份到你的私人 GitHub 仓库，几台电脑也能保持一样。不搭也不影响别的。</p>
         <ol><li>第一步，在 GitHub <a href="https://github.com/new?name=my-skills&visibility=private" target="_blank" rel="noopener noreferrer">新建一个私人仓库</a>，里面什么都不用放</li><li style="margin-top:6px"><label for="bkUrl">第二步，把网址贴到这里</label></li></ol>
@@ -1737,14 +1803,17 @@ function renderLeaves() {
       const ids = inOrder((x.agents || []).filter(agentById));
       return `<li class="r lf"><div class="c1"><b>${lit(x.name)}</b>${x.isSkill ? '' : ' <span class="pill">不是 skill</span>'}<div class="d cut" title="${esc(x.desc)}">${x.desc ? lit(x.desc) : `${x.files} 个文件，${formatBytes(x.bytes)}`}</div></div>
         <span class="path cut" title="${esc(x.path)}">${esc(x.path)}</span>${ids.length ? `<span class="lgs c2" title="恢复后会重新开给 ${esc(ids.map(nameOf).join('、'))}">${ids.slice(0, 5).map(id => logoOf(id)).join('')}${ids.length > 5 ? `<small>+${ids.length - 5}</small>` : ''}</span>` : '<span class="c2"></span>'}
-        <span class="when">${esc(x.at.slice(11, 16))}</span><button type="button" class="btn btn-sm" data-restore="${esc(x.id)}" ${dis}>恢复</button></li>`;
+        <span class="when">${esc(x.at.slice(11, 16))}</span><button type="button" class="btn btn-sm" data-restore="${esc(x.id)}" ${dis}>恢复</button><button type="button" class="btn btn-sm btn-danger" data-burn="${esc(x.id)}" ${dis} aria-label="彻底删除 ${esc(x.name)}">彻底删除</button></li>`;
     }).join('')}</ul>`).join('') || '<div class="empty"><b>没有找到</b>换个词试试</div>'}${found.length > leafMax ? `<div class="empty"><button type="button" class="btn" data-leafmore>再看早一些的 ${found.length - leafMax} 份</button></div>` : ''}`}</div>`;
 }
+/** Written the same way as the dates of the items, so that they can be compared as text. */
+const oldLeaves = () => { const d = new Date(Date.now() - 30 * 864e5), p = n => String(n).padStart(2, '0'), at = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; return (TR || []).filter(x => x.at < at); };
+const ownNote = list => { const own = list.filter(x => x.isSkill && /\/mine\//.test(x.path)).length; return own ? `\n\n其中 ${own} 份是你自己写的，网上没有第二份。` : ''; };
 PAGES.leaves = {
   render: renderLeaves,
-  tools: dis => `${query() ? `<span class="note" aria-live="polite">找到 ${foundLeaves().length} 份</span>` : ''}<span class="grow"></span>${TR && TR.length ? `<button type="button" class="btn btn-danger" data-sweep ${dis}>清空</button>` : ''}`,
+  tools: dis => `${query() ? `<span class="note" aria-live="polite">找到 ${foundLeaves().length} 份</span>` : ''}<span class="grow"></span>${oldLeaves().length && oldLeaves().length < TR.length ? `<button type="button" class="btn" data-sweepold ${dis}>只清 30 天前的，${oldLeaves().length} 份</button>` : ''}${TR && TR.length ? `<button type="button" class="btn btn-danger" data-sweep ${dis}>清空</button>` : ''}`,
   async click(e) {
-    const rs = e.target.closest('[data-restore]');
+    const rs = e.target.closest('[data-restore]'), burn = e.target.closest('[data-burn]');
     if (e.target.closest('[data-leafmore]')) { leafMax += 100; render(); }
     else if (rs) {
       const it = TR.find(x => x.id === rs.dataset.restore);
@@ -1757,9 +1826,17 @@ PAGES.leaves = {
         said = `“${it.name}”恢复了${ais.length ? `，在 ${ais.join('、')} 里又能用了` : it.isSkill ? '，去“我的 skill”选开给哪个 AI' : ''}`;
       });
       refreshQuietly();
+    } else if (burn) {
+      const it = TR.find(x => x.id === burn.dataset.burn);
+      if (!await ask({ title: `彻底删除“${it.name}”？`, body: `${it.path}，${it.at}\n删掉以后就找不回来了。${ownNote([it])}`, yes: '彻底删除', no: '先留着', danger: true })) return;
+      await withProgress('正在删除…', '', '没删成', async () => { TR = (await postJson('/api/trash/empty', { id: it.id })).items; said = `“${it.name}”彻底删掉了`; });
+    } else if (e.target.closest('[data-sweepold]')) {
+      const old = oldLeaves();
+      if (!await ask({ title: `清掉 30 天前的 ${old.length} 份？`, body: `删掉以后就找不回来了。最近 30 天的 ${TR.length - old.length} 份会留着。${ownNote(old)}`, yes: `彻底删掉 ${old.length} 份`, no: '先留着', danger: true })) return;
+      await withProgress('正在清理…', '', '没清成', async () => { TR = (await postJson('/api/trash/empty', { days: 30 })).items; said = `清掉了 ${old.length} 份，最近的都还在`; });
     } else if (e.target.closest('[data-sweep]')) {
-      const own = TR.filter(x => x.isSkill && /\/mine\//.test(x.path)).length, names = TR.slice(0, 8).map(x => x.name).join('、');
-      if (!await ask({ title: '清空以后就找不回来了', body: `这 ${TR.length} 份会从电脑上彻底删掉（${formatBytes(TR.reduce((n, x) => n + x.bytes, 0))}）：${names}${TR.length > 8 ? ' 等' : ''}。${own ? `\n\n其中 ${own} 份是你自己写的，网上没有第二份。` : ''}`, yes: `彻底删掉 ${TR.length} 份`, no: '先留着', danger: true })) return;
+      const names = TR.slice(0, 8).map(x => x.name).join('、');
+      if (!await ask({ title: '清空以后就找不回来了', body: `这 ${TR.length} 份会从电脑上彻底删掉（${formatBytes(TR.reduce((n, x) => n + x.bytes, 0))}）：${names}${TR.length > 8 ? ' 等' : ''}。${ownNote(TR)}`, yes: `彻底删掉 ${TR.length} 份`, no: '先留着', danger: true })) return;
       await withProgress('正在清空…', '', '没清成', async () => { TR = (await postJson('/api/trash/empty', {})).items; said = '都清空了'; });
     }
   },
@@ -1790,10 +1867,11 @@ function formatBytes(n) {
   return `${Math.round(n / (1024 * 102.4)) / 10} MB`;
 }
 
+/** The same AIs as last time. The first time only the one that has the most skills: more can be added at any time. */
 function defaultInstallAgents() {
-  return (D && D.agents ? D.agents : [])
-    .filter(a => isAgentVisible(a.id) && (a.enabled || []).length > 0 && a.dir)
-    .map(a => a.id);
+  try { const last = JSON.parse(store.get('installAgents')); if (Array.isArray(last)) return last.filter(agentById); } catch { /* start fresh */ }
+  const [top] = D.agents.filter(a => a.dir && a.id !== 'shared').sort((a, b) => (b.enabled || []).length - (a.enabled || []).length);
+  return top && (top.enabled || []).length ? [top.id] : [];
 }
 
 function openInstallModal(tab = 'github') {
@@ -1883,7 +1961,7 @@ function selectedInstallCount() {
 function installAgentChipsHtml() {
   const agents = (D && D.agents ? D.agents : []).filter(a => isAgentVisible(a.id) || IM.agents.has(a.id));
   const list = agents.length ? agents : (D && D.agents ? D.agents : []);
-  return list.map(a => {
+  return ordered(list).map(a => {
     const on = IM.agents.has(a.id);
     return `<button type="button" class="install-chip ${on ? 'on' : ''}" data-im-agent="${esc(a.id)}" ${IM.loading ? 'disabled' : ''}>
       ${logoOf(a.id)}<span>${esc(agentShort(a))}</span>
@@ -2103,7 +2181,7 @@ function drawInstallModal() {
       ${IM.error ? `<div class="install-err">${esc(IM.error)}</div>` : ''}
       ${installPreviewSkillsHtml()}
       <div class="install-field">
-        <div class="install-label">装好后开在哪些 AI 上（随时能改）</div>
+        <div class="install-label">装好后开在哪些 AI 上（会记住这次的选择，随时能改）</div>
         <div class="install-chip-row">${installAgentChipsHtml()}</div>
       </div>
       <details class="im-adv" ${IM.adv ? 'open' : ''}>
@@ -2322,6 +2400,7 @@ async function commitInstallModal() {
   IM.error = '';
   IM.loading = true;
   IM.loadingText = '正在安装…';
+  store.set('installAgents', JSON.stringify([...IM.agents]));
   renderInstallModal();
   try {
     const res = await api('/api/install/commit', {
@@ -2565,7 +2644,7 @@ function renderPreview() {
   $('#previewDialog').innerHTML = `
     <div class="install-head">
       <div><h2 id="pvTitle">${esc(PV.title)} 的改动</h2>
-        <p>${files.length + PV.more} 个文件，新增 ${sum('add')} 行，删除 ${sum('del')} 行${PV.names.length > 1 ? ` · 这个仓库的 ${PV.names.length} 个 skill 会一起换` : ''}</p></div>
+        <p>${files.length + PV.more} 个文件，新增 ${sum('add')} 行，删除 ${sum('del')} 行${PV.names.length > 1 ? ` · 这个仓库的 ${PV.names.length} 个 skill 会一起更新` : ''}</p></div>
       <button type="button" class="install-close" data-pv="close" aria-label="关闭">${SVG_X}</button>
     </div>
     <div class="install-body">
@@ -2579,8 +2658,8 @@ function renderPreview() {
     <div class="install-foot">
       <div class="install-hint"></div>
       <div class="install-foot-actions">
-        <button type="button" class="btn" data-pv="close">先不换</button>
-        <button type="button" class="btn btn-brand" data-pv="update">换成新的</button>
+        <button type="button" class="btn" data-pv="close">先不更新</button>
+        <button type="button" class="btn btn-brand" data-pv="update">更新</button>
       </div>
     </div>`;
 }
@@ -2658,7 +2737,19 @@ function render() {
   syncInert();
   giveFocus(ref);
 }
-function setView(v) {
+const HASH = { garden: 'garden', all: 'table', seeds: 'new', sprouts: 'updates', weeds: 'problems', backup: 'backup', leaves: 'trash' };
+const viewAt = () => VIEWS.find(v => '#' + HASH[v] === location.hash);
+window.addEventListener('popstate', () => {   // the browser's Back and Forward go from page to page
+  const v = viewAt();
+  if (!v || !D || D.takeover) return;
+  if ($('#ask').open) $('#ask').querySelector('[data-ask=no]').click();
+  if (SHEET) closeSheet();
+  if (PV) closePreview();
+  if (IM && !IM.loading) closeInstallModal();
+  if (v !== view) setView(v, false);
+});
+function setView(v, push = true) {
+  if (push && v !== view) history.pushState(null, '', '#' + HASH[v]);
   if (tabOf(v) !== tabOf(view)) $('#q').value = '';   // each tab searches its own things
   if (['garden', 'all'].includes(v)) store.set('mineView', mineView = v);
   view = v;
@@ -2689,6 +2780,7 @@ async function load() {
     if (!res.ok) throw new Error(data.error || res.status);
     D = data;
     if (D.takeover) { render(); return; }
+    history.replaceState(null, '', '#' + HASH[view]);
     // nothing enabled anywhere yet: start with every AI in sight, and keep them after the first switch
     if (!D.agents.some(a => (a.enabled || []).length)) D.agents.forEach(a => { if (!(a.id in visible)) setAgentVisible(a.id, true); });
     render();
@@ -2702,7 +2794,7 @@ async function load() {
 /** Another tab or the CLI may have changed things. Staged changes and the selection are kept. */
 let refreshing = false;
 async function refreshQuietly() {
-  if (!D || busy || IM || PV || SHEET || refreshing || document.hidden || $('#ask').open) return;
+  if (!D || busy || saving || IM || PV || SHEET || refreshing || document.hidden || $('#ask').open) return;
   if (!D.takeover) { loadBackup(true); loadTrash(); autoCheckUpdates(); }
   refreshing = true;
   const before = D;
@@ -2710,7 +2802,7 @@ async function refreshQuietly() {
     const [r1, r2] = await Promise.all([api('/api/data'), api('/api/doctor')]);
     if (!r1.ok || !r2.ok) return;
     const [data, doctor] = [await r1.json(), await r2.json()];
-    if (D !== before || busy || IM || PV || SHEET) return;   // something newer landed meanwhile
+    if (D !== before || busy || saving || IM || PV || SHEET) return;   // something newer landed meanwhile
     if (JSON.stringify(data) === JSON.stringify(D) && JSON.stringify(doctor) === JSON.stringify(doctorData)) return;
     D = data;
     doctorData = doctor;
@@ -2761,6 +2853,40 @@ async function forkSkill(name) {
     said = `“${name}”现在是你自己的了，随便改`;
   });
 }
+/** What the skill tells the AI, readable here. `version`: one of the loose copies. */
+async function readSkill(name, version) {
+  let r = null;
+  await withProgress('正在打开…', '', '没打开', async () => { r = await postJson('/api/skill', version ? { name, version } : { name }); });
+  if (!r) return;
+  const s = version ? null : skillOf(name), body = r.text.replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '');
+  openSheet(() => ({
+    title: name, sub: `${r.files.length + r.more} 个文件。下面是 SKILL.md，AI 用到它时读的就是这些`,
+    body: `${/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u{E0000}-\u{E007F}]/u.test(r.text) ? '<div class="alert rm">里面有看不见的特殊字符（已用 U+ 标出），可能被用来藏指令，请看清楚</div>' : ''}
+      <div class="md">${mdHtml(body)}</div>${r.cut ? '<p class="dn">内容很长，只显示了前面一部分</p>' : ''}
+      ${r.files.length > 1 ? `<div><h3>一起的文件</h3><p class="path mono">${r.files.filter(f => f !== 'SKILL.md').map(esc).join('<br>')}${r.more ? `<br>还有 ${r.more} 个` : ''}</p></div>` : ''}`,
+    foot: `<div class="install-foot-actions">${s ? `<button type="button" class="btn" data-open-folder>打开文件夹</button>` : ''}<button type="button" class="btn btn-brand" data-sheet-close>看完了</button></div>`,
+  }), e => { if (e.target.closest('[data-open-folder]')) reveal(s.path); });
+}
+/** Just enough Markdown to read it comfortably. Everything is escaped first; links open only http(s) addresses. */
+function mdHtml(text) {
+  const inline = t => showHidden(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<"]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  const out = [];
+  let para = [], code = null;
+  const flush = () => { if (para.length) out.push(`<p>${inline(para.join('\n'))}</p>`); para = []; };
+  for (const line of text.split(/\r?\n/)) {
+    const fence = /^\s*(```|~~~)/.test(line), head = /^(#{1,6})\s+(.*)$/.exec(line), item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (code) { if (fence) { out.push(`<pre>${showHidden(code.join('\n'))}</pre>`); code = null; } else code.push(line); }
+    else if (fence) { flush(); code = []; }
+    else if (head) { flush(); out.push(`<h${head[1].length < 3 ? 3 : 4}>${inline(head[2])}</h${head[1].length < 3 ? 3 : 4}>`); }
+    else if (item) { flush(); out.push(`<div class="mi" style="margin-left:${Math.min(4, item[1].replace(/\t/g, '  ').length / 2) * 18}px"><i>${/\d/.test(item[2]) ? esc(item[2]) : '•'}</i><span>${inline(item[3])}</span></div>`); }
+    else if (/^\s*\|/.test(line)) { flush(); out.push(`<pre class="t">${showHidden(line)}</pre>`); }
+    else if (!line.trim()) flush();
+    else para.push(line);
+  }
+  if (code) out.push(`<pre>${showHidden(code.join('\n'))}</pre>`);
+  flush();
+  return out.join('') || '<p class="dn">只有名字和一句话说明，没有正文</p>';
+}
 async function writeNote(name) {
   const s = skillOf(name), note = await ask({ title: `用自己的话说说“${name}”`, body: '只给你自己看，搜索时也能搜到。不会改动 skill 本身，更新后也还在。留空就是去掉备注。', yes: '保存', input: s.note || '', max: 200 });
   if (note === null || note.trim() === (s.note || '')) return;
@@ -2788,6 +2914,7 @@ async function applyPending() {
   await withProgress('正在生效…', `${new Set(changes.map(c => c.agent)).size} 个 AI`, '没成，改动还留着', async () => {
     const data = await postJson('/api/apply', { changes });
     D = data.data;
+    changes.filter(c => !c.on && isCloud(agentById(c.agent))).forEach(c => setUploaded(c.agent, [c.skill], false));
     sel.clear();
     said = `好了，${changes.length} 处改动马上能用`;
   });
@@ -2875,6 +3002,7 @@ $('#shell').addEventListener('click', e => {
   else if ((b = hit('bulb'))) { cur = b.dataset.bulb; store.set('skill', cur); render(); }
   else if ((b = hit('open'))) showSkill(b.dataset.open);
   else if ((b = hit('note'))) writeNote(b.dataset.note);
+  else if ((b = hit('read'))) readSkill(b.dataset.read);
   else if ((b = hit('sprout'))) { const g = lookAt(b.dataset.sprout); setView('sprouts'); if (g) { UP = { sel: g.id, tab: b.dataset.sprout }; render(); } }
   else if ((b = hit('reveal'))) reveal(b.dataset.reveal);
   else if ((b = hit('fork'))) forkSkill(b.dataset.fork);
@@ -2884,7 +3012,7 @@ $('#shell').addEventListener('click', e => {
     const name = b.dataset.cell, id = b.dataset.agent;
     if (isNative(name, id)) resolveNative(name, id);
     else if (viaShared(name, id) && !isOn(name, id)) toast(`${nameOf(id)} 用的是“共用”里的那份。想关掉它，点最后一列的“共用”`);
-    else { setPending(name, id, !isOn(name, id)); render(); }
+    else flick(name, id);
   }
   else if ((b = hit('fold'))) { const id = b.dataset.fold; if (folded.has(id)) folded.delete(id); else folded.add(id); render(); }
   else if ((b = hit('all'))) { const names = foundSkills().map(s => s.name), full = names.every(n => sel.has(n)); names.forEach(n => (full ? sel.delete(n) : sel.add(n))); render(); }
@@ -2925,6 +3053,22 @@ $('#q').onkeydown = e => {   // the arrows walk through the list while you type
   e.preventDefault();
   stepSkill(e.key === 'ArrowDown' ? 1 : -1);
 };
+$('#main').addEventListener('keydown', e => {   // lists and the table: Tab gets there once, the arrows do the rest
+  if (!e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return;
+  const li = e.target.closest('.li'), cell = e.target.closest('.rw') && e.target;
+  if (cell) { e.preventDefault(); roamBy(cell, e.key); return; }
+  if (!li || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  const rows = [...document.querySelectorAll('.li')], next = rows[rows.indexOf(li) + (e.key === 'ArrowDown' ? 1 : -1)];
+  if (!next) return;
+  next.click();
+  const now = $('.li[aria-pressed=true]');
+  if (now) { now.focus({ preventScroll: true }); now.scrollIntoView({ block: 'nearest' }); }
+});
+$('#main').addEventListener('focusin', e => {
+  const tr = e.target.closest('.rw');
+  if (tr) roamAt = { skill: tr.querySelector('[data-pick]').dataset.pick, col: rowStops(tr).indexOf(e.target) };
+});
 function stepSkill(by) {
   const rows = [...document.querySelectorAll('.li')], i = rows.findIndex(r => r.dataset.bulb === cur), next = rows[Math.max(0, Math.min(rows.length - 1, i + by))];
   if (!next) return;
@@ -2936,7 +3080,8 @@ function stepSkill(by) {
 }
 document.addEventListener('keydown', e => {
   const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'), dialog = IM || PV || SHEET || $('#ask').open;
-  if (e.key === '/' && !inField && !dialog) { e.preventDefault(); $('#q').focus(); return; }
+  if (e.key === '/' && !inField && !dialog && !$('#tools').hidden) { e.preventDefault(); $('#q').focus(); return; }
+  if (e.key === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !dialog && (!inField || e.target.type === 'checkbox') && $('#toast').classList.contains('act')) { e.preventDefault(); undoFlick(); return; }
   if (e.key !== 'Escape' || SHEET || $('#ask').open) return;
   if (PV) { closePreview(); return; }
   if (IM) { if (!IM.loading) closeInstallModal(); return; }
@@ -2944,6 +3089,7 @@ document.addEventListener('keydown', e => {
   if (sel.size) { sel.clear(); render(); }
 });
 window.addEventListener('beforeunload', e => { if (pending.size) { e.preventDefault(); e.returnValue = ''; } });
+if (viewAt()) { view = viewAt(); if (view === 'garden' || view === 'all') mineView = view; }   // a bookmark, or a reload
 
 
 load();
