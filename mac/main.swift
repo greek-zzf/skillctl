@@ -84,7 +84,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         alert.messageText = title
         alert.informativeText = text
         alert.addButton(withTitle: yes)
-        alert.addButton(withTitle: no)
+        alert.addButton(withTitle: no).keyEquivalent = "\u{1b}"   // Esc
         return alert.runModal() == .alertFirstButtonReturn
     }
 
