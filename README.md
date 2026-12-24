@@ -178,7 +178,9 @@ git clone https://github.com/greek-zzf/skillctl.git $HOME\skillctl
 - **两台都改过同一个 skill**：由你选保留哪一份。没选中的那份会进它所在电脑的回收站。
 - **删除也会同步**：在一台上删掉的，另一台同步后也会移进回收站。
 - **会同步**：你自己的 skill、每个工具的开关、你写的备注，以及开源 skill。整仓库安装的只记地址，到另一台电脑再从作者那里下载。
-- **不会上传**：`.env`、私钥这类文件，以及内容里像是带有密钥的文件。识别不可能百分之百，密钥最好不要放在 skill 文件夹里。
+- **不会上传**：`.env`、私钥这类文件。
+- **内容里像有密钥的，会先停下来问你**：整个 skill 先不上传，其他的照常同步。你可以从文件里删掉密钥，或者只留下那个文件不传；不是密钥的，点「不是密钥」。只能认出 GitHub、OpenAI、AWS 等常见的几种，密钥最好不要放在 skill 文件夹里。
+- **密钥已经传上去了**：面板会指出是哪个文件。请先到对应的网站把它作废，再换一个新的，因为仓库的历史里还留着旧的。
 
 连接时提示没有权限，说明这台电脑还没登录 GitHub。装好 [GitHub CLI](https://cli.github.com)，运行 `gh auth login`，再运行 `gh auth setup-git` 即可。
 
@@ -227,7 +229,7 @@ skillctl update [名称] # 更新，并清理上游已删除的 skill
 skillctl rollback [名称] # 换回更新前的版本，不写名称就列出可以换回的
 skillctl fork <名称>   # 复制到 mine/ 自己维护
 skillctl rm <名称>     # 移入回收站
-skillctl backup       # 和备份仓库同步，第一次要加上仓库地址
+skillctl backup       # 和备份仓库同步，第一次要加上仓库地址；像有密钥的 skill 不会上传，会列出来
 skillctl doctor       # 健康检查
 skillctl pack <工具>   # 打包 zip，工具填 chatgpt 或 claude-desktop
 ```

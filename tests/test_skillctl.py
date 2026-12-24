@@ -2,7 +2,7 @@
 
     python -m unittest discover -s tests -v
 """
-import io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request, zipfile
+import hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
@@ -22,6 +22,11 @@ sys.path.insert(0, str(ROOT))
 import skillctl as sk  # noqa: E402  (reads the home directory on import)
 
 STORE = HOME / 'skill-sources'
+
+
+def fake_key(n=0):
+    """Looks like a GitHub token. Put together here, so that no scanner finds one in this file."""
+    return 'ghp_' + hashlib.sha256(b'%d' % n).hexdigest()[:36]
 
 
 def skill(path, desc='说明'):
@@ -688,14 +693,106 @@ class Backup(unittest.TestCase):
     def test_secrets_stay_here(self):
         d = skill(self.a / 'skill-sources/mine/one')
         (d / '.env').write_text('TOKEN=1'); (d / 'my.pem').write_text('x'); (d / '.env.example').write_text('TOKEN=')
-        (d / 'notes.md').write_text('key: ghp_' + 'a' * 36)
         r = self.connect(self.a)
         self.assertEqual(sorted(x[0] for x in r['skipped']), ['mine/one/.env', 'mine/one/my.pem'])
-        self.assertEqual(r['risky'], ['mine/one/notes.md'])
         self.run_sync(self.a); self.connect(self.b); self.run_sync(self.b)
-        self.assertEqual(sorted(os.listdir(self.b / 'skill-sources/mine/one')), ['.env.example', 'SKILL.md', 'notes.md'])
+        self.assertEqual(sorted(os.listdir(self.b / 'skill-sources/mine/one')), ['.env.example', 'SKILL.md'])
         self.edit(self.b, 'mine/one', 'v2'); self.run_sync(self.b); self.run_sync(self.a)
         self.assertEqual(self.text(self.a, 'mine/one/.env'), b'TOKEN=1', 'an update must not remove local secrets')
+
+    def in_repo(self, text):
+        """Is it anywhere in the repository, older commits included?"""
+        return bool(subprocess.run(['git', '-C', str(self.remote), 'log', '--all', '--oneline', f'-S{text}'],
+                                   check=True, capture_output=True, text=True, env=ENV).stdout)
+
+    def held(self, r):
+        return [(x['key'], [f['path'] for f in x['files']]) for x in r['held']]
+
+    def test_a_key_in_the_text_is_never_sent_without_asking(self):
+        self.pair()
+        token = fake_key()
+        self.edit(self.a, 'mine/one', f'第一行\n用这个 {token}')
+        skill(self.a / 'skill-sources/mine/fresh'); (self.a / 'skill-sources/mine/fresh/conf.json').write_text(f'{{"k": "{fake_key(1)}"}}')
+        self.on(self.a, 'claude', 'fresh')
+        self.edit(self.a, 'mine/two', '普通的改动')
+        plan = self.call(self.a, 'backup_status()')
+        self.assertEqual(self.held(plan), [('mine/fresh', ['mine/fresh/conf.json']), ('mine/one', ['mine/one/SKILL.md'])])
+        found = plan['held'][1]['files'][0]['found'][0]
+        self.assertEqual((found['kind'], found['line'], found['shown']), ('GitHub 密钥', 2, token[:7] + '…'))
+        self.assertNotIn(token, json.dumps(plan), 'the page does not need the key itself')
+        # from the panel and from the command line: the rest goes, these wait
+        r = self.run_sync(self.a)
+        self.assertEqual(len(r['plan']['held']), 2)
+        cmd = subprocess.run([sys.executable, SCRIPT, 'backup'], env=self.env(self.a), stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(cmd.returncode, 1); self.assertIn('mine/one/SKILL.md 第 2 行', cmd.stdout); self.assertNotIn(token, cmd.stdout)
+        self.assertFalse(self.in_repo(token) or self.in_repo(fake_key(1)))
+        self.run_sync(self.b)
+        self.assertEqual(self.text(self.b, 'mine/two/SKILL.md').decode(), '普通的改动')
+        self.assertNotIn('第一行', self.text(self.b, 'mine/one/SKILL.md').decode(), 'the older version stays there, whole')
+        on = lambda home: self.call(home, "load_state()['agents']['claude']")
+        self.assertIn('fresh', on(self.a)); self.assertNotIn('fresh', on(self.b), 'its switch waits with it')
+        self.run_sync(self.a)
+        self.assertIn('fresh', on(self.a), 'and is not taken for switched off')
+        # without the key it goes like everything else
+        self.edit(self.a, 'mine/one', '第一行\n密钥在环境变量里')
+        self.assertEqual([x['key'] for x in self.call(self.a, 'backup_status()')['up']], ['mine/one'])
+        # one file can stay here for good, the rest of the skill travels with its switch
+        plan = self.call(self.a, "backup_secret('mine/fresh/conf.json', 'skip')")
+        self.assertEqual((plan['held'], plan['skipped']), ([], [['mine/fresh/conf.json', '你选了不上传']]))
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertEqual(os.listdir(self.b / 'skill-sources/mine/fresh'), ['SKILL.md']); self.assertIn('fresh', on(self.b))
+        self.edit(self.b, 'mine/fresh', '另一台改的'); self.run_sync(self.b); self.run_sync(self.a)
+        self.assertIn(fake_key(1), self.text(self.a, 'mine/fresh/conf.json').decode(), 'an update leaves it alone')
+        self.assertFalse(self.in_repo(token) or self.in_repo(fake_key(1)))
+        self.assertEqual(self.held(self.call(self.a, "backup_secret('mine/fresh/conf.json', 'ask')")), [('mine/fresh', ['mine/fresh/conf.json'])])
+
+    def test_not_a_key_after_all(self):
+        self.pair()
+        self.edit(self.a, 'mine/one', f'示例 {fake_key()}')
+        with self.assertRaises(AssertionError):
+            self.call(self.a, "backup_secret('mine/one/SKILL.md', 'skip')")   # without SKILL.md it is no skill
+        with self.assertRaises(AssertionError):
+            self.call(self.a, "backup_secret('mine/two/SKILL.md', 'send')")
+        self.assertEqual(self.call(self.a, "backup_secret('mine/one/SKILL.md', 'send')")['held'], [])
+        self.run_sync(self.a); self.run_sync(self.b)
+        self.assertTrue(self.in_repo(fake_key()))
+        self.assertEqual(self.call(self.b, 'backup_status()')['leaked'], [], 'the other computer need not ask again')
+        self.edit(self.a, 'mine/one', f'改了几个字 {fake_key()}')
+        self.assertEqual(self.call(self.a, 'backup_status()')['held'], [], 'still the same one')
+        self.edit(self.a, 'mine/one', f'{fake_key()} {fake_key(2)}')
+        self.assertEqual(len(self.call(self.a, 'backup_status()')['held'][0]['files'][0]['found']), 1, 'but another one is asked about')
+
+    def test_a_key_on_one_side_of_a_conflict(self):
+        self.pair()
+        self.edit(self.b, 'mine/one', 'B'); self.run_sync(self.b)
+        self.edit(self.a, 'mine/one', fake_key())
+        with self.assertRaises(AssertionError) as e:
+            self.run_sync(self.a, mine__one='here')
+        self.assertIn('密钥', str(e.exception))
+        self.run_sync(self.a, mine__one='there')
+        self.assertEqual(self.text(self.a, 'mine/one/SKILL.md'), b'B')
+        self.assertFalse(self.in_repo(fake_key()))
+
+    def test_a_key_that_is_there_already_is_pointed_out(self):
+        self.pair()
+        old = self.dir / 'old'   # sent by a version that did not look
+        subprocess.run(['git', 'clone', '-q', str(self.remote), str(old)], check=True, env=ENV)
+        (old / 'mine/two/SKILL.md').write_text(f'---\nname: two\n---\n{fake_key()}', encoding='utf-8')
+        git(old, 'commit', '-qam', 'older version'); git(old, 'push', '-q', 'origin', 'HEAD:main')
+        r = self.run_sync(self.a)
+        self.assertEqual([f['path'] for f in r['plan']['leaked']], ['mine/two/SKILL.md'])
+        self.edit(self.a, 'mine/two', '删掉了'); r = self.run_sync(self.a)
+        self.assertEqual(r['plan']['leaked'], [])
+
+    def test_what_looks_like_a_key(self):
+        rnd = lambda n: (hashlib.sha256(b'k').hexdigest() * 3)[:n]
+        for text in (fake_key(), 'sk-ant-api03-' + rnd(60), 'sk-proj-' + rnd(40), 'AKIA' + 'Q3ZR7T9KBN2MWXYP', 'xoxb-' + rnd(24),
+                     'glpat-' + rnd(20), '-----BEGIN PRIVATE KEY-----\\n' + rnd(64), '-----BEGIN OPENSSH PRIVATE KEY-----\n' + rnd(64)):
+            self.assertEqual(len(sk._secrets(f'a\nkey={text}'.encode())), 1, text[:12])
+        for text in ('ghp_' + 'x' * 36, 'ghp_' + 'a' * 36, 'sk-your-api-key-goes-here-1234567890abcdef', 'AKIAIOSFODNN7EXAMPLE',
+                     'risk-assessment-and-task-management-for-large-teams-2', '-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----'):
+            self.assertEqual(sk._secrets(text.encode()), [], text)
 
     def test_failed_upload_changes_nothing_here(self):
         self.pair()

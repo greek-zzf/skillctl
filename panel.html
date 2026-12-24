@@ -601,7 +601,7 @@ function renderTabs() {
   const b = backupCount(), c = viewCounts(), todo = c.seeds + c.sprouts + c.weeds;
   const n = {
     mine: [D.skills.length, 'calm'], todo: [todo, '', [c.seeds && `${c.seeds} 个没收进来`, c.sprouts && `${c.sprouts} 个有新版`, c.weeds && `${c.weeds} 个有问题`].filter(Boolean).join('，')],
-    backup: [b.n, b.hot ? '' : 'calm', b.hot ? '其他电脑有新改动' : '有改动还没备份'], leaves: [TR ? TR.length : 0, 'calm'],
+    backup: [b.n, b.hot ? '' : 'calm', BK && BK.connected && BK.held.length ? '有 skill 里好像有密钥，先没上传' : b.hot ? '其他电脑有新改动' : '有改动还没备份'], leaves: [TR ? TR.length : 0, 'calm'],
   };
   // a tab opens where there is something to see
   const to = { mine: mineView, todo: TABS[1][2].find(v => c[v]) || 'seeds' };
@@ -1682,8 +1682,8 @@ async function loadTrash() {
 function backupCount() {
   if (!BK || !BK.connected) return { n: 0 };
   const theirs = BK.down.length + BK.conflicts.length + BK.switchDown.length + BK.notesDown.length;
-  const ours = BK.up.length + BK.switchUp.length + BK.notesUp.length;
-  return { n: theirs || ours, hot: !!theirs };
+  const ours = BK.up.length + BK.switchUp.length + BK.notesUp.length + BK.held.length;
+  return { n: theirs || ours, hot: !!theirs || !!BK.held.length };
 }
 const bkName = key => key.split('/').pop();
 const WHAT = { add: ['新的', '#8BE8C4', 'up'], change: ['改过', '#FFD33D', 'mine'], delete: ['删掉了', '#FFB3A1', 'rm'] };
@@ -1713,32 +1713,49 @@ function renderBackup() {
     }
   }
   const err = bkError ? `<div class="alert rm" style="margin-top:14px">${esc(bkError)}</div>` : '';
+  const keys = !on ? '' : (BK.held.length ? `<div class="alert rm" style="margin-top:14px"><b>${BK.held.length} 个 skill 里好像有密钥，先没上传</b><br>${esc(BK.held.map(x => bkName(x.key)).slice(0, 5).join('、'))}${BK.held.length > 5 ? ' 等' : ''}。其他的照常同步。<br><button type="button" class="btn btn-sm" style="margin-top:8px" data-bk="list">看一眼，决定怎么办</button></div>` : '')
+    + (BK.leaked.length ? `<div class="alert rm" style="margin-top:14px"><b>备份仓库里已经有 ${BK.leaked.length} 个文件像是带着密钥</b><br>如果是真的，请到对应的网站把它作废，再换一个新的。只删文件不够，仓库的历史里还留着。<br><button type="button" class="btn btn-sm" style="margin-top:8px" data-bk="list">看是哪些</button></div>` : '');
   $('#main').innerHTML = `<div class="bk ${on ? '' : 'off'}"><div style="overflow-y:auto;padding-right:6px">${on ? `<h1 class="head">温室里留着一份</h1><p class="lede">换了电脑，或者电脑坏了，都能从你的私人 GitHub 仓库里原样恢复。</p>
-        <p style="margin-top:4px;overflow-wrap:anywhere">${/^https:/.test(BK.url) ? repoLinkHtml(BK.url) : esc(BK.url)}</p>${err}`
+        <p style="margin-top:4px;overflow-wrap:anywhere">${/^https:/.test(BK.url) ? repoLinkHtml(BK.url) : esc(BK.url)}</p>${err}${keys}`
       : `<h1 class="head">搭一间温室吧</h1><p class="lede">把自己的 skill 和每个 AI 的开关存一份到你的私人 GitHub 仓库，几台电脑也能保持一样。不搭也不影响别的。</p>
         <ol><li>第一步，在 GitHub <a href="https://github.com/new?name=my-skills&visibility=private" target="_blank" rel="noopener noreferrer">新建一个私人仓库</a>，里面什么都不用放</li><li style="margin-top:6px"><label for="bkUrl">第二步，把网址贴到这里</label></li></ol>
         <div class="row" style="margin-top:8px"><input id="bkUrl" class="field" value="${esc(bkUrl)}" placeholder="github.com/你的用户名/my-skills" autocomplete="off" ${dis}><button type="button" class="btn btn-brand" style="height:42px" data-bk="connect" ${dis}>连接</button></div>${err}`}
-      <ul class="facts"><li>只进你自己的私人仓库，公开的会被拒绝</li><li>密码和钥匙文件不会上传</li><li>一台上删掉的，另一台也会放进回收站</li><li>你写的备注也会一起同步</li></ul></div>
+      <ul class="facts"><li>只进你自己的私人仓库，公开的会被拒绝</li><li>密码和钥匙文件不会上传，内容里像有密钥的会先停下来问你</li><li>一台上删掉的，另一台也会放进回收站</li><li>你写的备注也会一起同步</li></ul></div>
     <div class="plot">${land()}<svg class="stage ${bkSending ? 'sending' : ''}" viewBox="60 0 1360 580" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><clipPath id="hl"><rect x="-140" y="-140" width="140" height="280"/></clipPath><clipPath id="hr"><rect y="-140" width="140" height="280"/></clipPath></defs>${art}</svg></div></div>`;
 }
 function openBackupList() {
   openSheet(() => {
-    const { up, down, conflicts, switchUp, switchDown, notesUp, notesDown, skipped, risky } = BK, nt = n => `<li><span class="pill">备注</span><span>${esc(n)}</span></li>`, unit = x => `<li><span class="pill ${WHAT[x.what][2]}">${WHAT[x.what][0]}</span><span>${esc(x.key)}</span></li>`, sw = ([ai, skill, on]) => `<li><span class="pill ${on ? 'up' : 'rm'}">${on ? '开' : '关'}</span><span>${esc(skill)} 在 ${esc(shortAgentLabel(ai))}</span></li>`;
+    const due = bkDue(), { up, down, conflicts, switchUp, switchDown, notesUp, notesDown, skipped, held, leaked } = BK, nt = n => `<li><span class="pill">备注</span><span>${esc(n)}</span></li>`, unit = x => `<li><span class="pill ${WHAT[x.what][2]}">${WHAT[x.what][0]}</span><span>${esc(x.key)}</span></li>`, sw = ([ai, skill, on]) => `<li><span class="pill ${on ? 'up' : 'rm'}">${on ? '开' : '关'}</span><span>${esc(skill)} 在 ${esc(shortAgentLabel(ai))}</span></li>`;
     const part = (title, html) => html ? `<div><h3>${title}</h3><ul class="lines">${html}</ul></div>` : '';
+    const what = f => `${f.path.split('/').slice(2).join('/')}，${f.found.slice(0, 3).map(x => `第 ${x.line} 行像 ${x.kind}${x.shown ? `（${x.shown}）` : ''}`).join('，')}${f.found.length > 3 ? ` 等 ${f.found.length} 处` : ''}`;
+    const keyRow = (f, sent) => `<div class="choice"><span class="grow"><b>${esc(bkName(f.path.split('/').slice(0, 2).join('/')))}</b><small style="overflow-wrap:anywhere">${esc(what(f))}</small></span><span class="acts" style="max-width:none">${sent ? '' : `<button type="button" class="btn btn-sm" data-key-open="${esc(f.path)}">打开文件夹</button>${f.path.endsWith('/SKILL.md') ? '' : `<button type="button" class="btn btn-sm" data-key="${esc(f.path)}" data-do="skip">这个文件不上传</button>`}`}<button type="button" class="btn btn-sm" data-key="${esc(f.path)}" data-do="send">不是密钥</button></span></div>`;
     const waiting = conflicts.filter(c => !bkChoice[c.key]).length, did = { changed: '改过', deleted: '已经删掉' };
     return {
-      title: conflicts.length ? '先选好用哪一份' : '这次会送什么', sub: conflicts.length ? '两台电脑都动过它。没选中的那份会进它自己电脑的回收站，不会消失' : '点“同步”才会动',
-      body: `${conflicts.map(c => `<div class="choice"><span class="grow"><b>${esc(bkName(c.key))}</b><small>这台${did[c.here]}，另一台${did[c.there]}${c.who ? `（${esc(c.who)}）` : ''}</small></span><span class="seg" role="group" aria-label="${esc(c.key)} 用哪一份">${[['here', '用这台的'], ['there', '用另一台的']].map(([v, l]) => `<button type="button" data-bk-pick="${esc(c.key)}" data-side="${v}" aria-pressed="${bkChoice[c.key] === v}">${l}</button>`).join('')}</span></div>`).join('')}
-        ${risky.length ? `<div class="alert rm">这些文件里好像有密钥，上传前请确认：${esc(risky.join('、'))}</div>` : ''}
+      title: conflicts.length ? '先选好用哪一份' : due ? '这次会同步什么' : '先看一眼像密钥的', sub: !due ? '你决定之前，它们不会上传' : conflicts.length ? '两台电脑都动过它。没选中的那份会进它自己电脑的回收站，不会消失' : '点“同步”才会动',
+      body: `${held.length ? `<div><h3>好像有密钥，先没上传</h3><p style="color:var(--muted)">从文件里删掉密钥，再点“查一遍”，就会照常同步。不是密钥的，点“不是密钥”。</p>${held.flatMap(x => x.files).map(f => keyRow(f)).join('')}</div>` : ''}
+        ${conflicts.some(c => c.held.length) ? `<div><h3>两台都改过，这台的里面好像有密钥</h3>${conflicts.flatMap(c => c.held).map(f => keyRow(f)).join('')}</div>` : ''}
+        ${leaked.length ? `<div><h3>已经在备份仓库里的</h3><p style="color:var(--muted)">先到对应的网站作废，换一个新的。再从文件里删掉旧的，同步一次。</p>${leaked.map(f => keyRow(f, true)).join('')}</div>` : ''}
+        ${conflicts.map(c => `<div class="choice"><span class="grow"><b>${esc(bkName(c.key))}</b><small>这台${did[c.here]}，另一台${did[c.there]}${c.who ? `（${esc(c.who)}）` : ''}</small></span><span class="seg" role="group" aria-label="${esc(c.key)} 用哪一份">${[['here', '用这台的'], ['there', '用另一台的']].map(([v, l]) => `<button type="button" data-bk-pick="${esc(c.key)}" data-side="${v}" aria-pressed="${bkChoice[c.key] === v}" ${v === 'here' && c.held.length ? 'disabled title="里面好像有密钥，先处理好"' : ''}>${l}</button>`).join('')}</span></div>`).join('')}
         ${part('要上传的：这台电脑的改动', up.map(unit).join('') + switchUp.map(sw).join('') + notesUp.map(nt).join(''))}${part('要下载的：其他电脑的改动', down.map(unit).join('') + switchDown.map(sw).join('') + notesDown.map(nt).join(''))}
-        ${part(`${skipped.length} 个文件不会上传`, skipped.map(([p, why]) => `<li><span>${esc(p)}</span><span style="color:var(--muted)">${esc(why)}</span></li>`).join(''))}`,
-      foot: `<div class="install-foot-actions"><button type="button" class="btn" data-sheet-close>${waiting ? '先放着' : '好了'}</button><button type="button" class="btn btn-brand" data-bk="run" ${waiting ? 'disabled' : ''}>${waiting ? `还有 ${waiting} 个没选` : '同步'}</button></div>`,
+        ${part(`${skipped.length} 个文件不会上传`, skipped.map(([p, why]) => `<li><span>${esc(p)}</span><span style="color:var(--muted)">${esc(why)}</span>${why === '你选了不上传' ? `<button type="button" class="linkish" data-key="${esc(p)}" data-do="ask">改回来</button>` : ''}</li>`).join(''))}`,
+      foot: `<div class="install-foot-actions"><button type="button" class="btn" data-sheet-close>${waiting ? '先放着' : '好了'}</button>${due ? `<button type="button" class="btn btn-brand" data-bk="run" ${waiting ? 'disabled' : ''}>${waiting ? `还有 ${waiting} 个没选` : '同步'}</button>` : ''}</div>`,
     };
   }, e => {
-    const p = e.target.closest('[data-bk-pick]');
+    const p = e.target.closest('[data-bk-pick]'), k = e.target.closest('[data-key]'), o = e.target.closest('[data-key-open]');
+    if (o) { reveal(`~/skill-sources/${o.dataset.keyOpen}`); return; }
+    if (k) { judgeKey(k.dataset.key, k.dataset.do); return; }
     if (p) { bkChoice[p.dataset.bkPick] = p.dataset.side; render(); drawSheet(); } else if (e.target.closest('[data-bk="run"]')) { closeSheet(); runBackup(); }
   });
 }
+/** Your word on a file that seems to hold a key. The page never gets to see the key, only its first letters. */
+async function judgeKey(path, what) {
+  if (busy) return;
+  try { const r = await postJson('/api/backup/secret', { path, do: what }); BK = { ...r, fetchedAt: r.checkedAt }; said = ''; } catch (e) { toast('没记下：' + e.message); return; }
+  render();
+  if (!BK.held.length && !BK.leaked.length && !bkDue() && !BK.skipped.length) closeSheet(); else drawSheet();
+}
+/** How much a sync would do now. */
+const bkDue = () => BK.up.length + BK.down.length + BK.conflicts.length + BK.switchUp.length + BK.switchDown.length + BK.notesUp.length + BK.notesDown.length;
 PAGES.backup = {
   render: renderBackup,
   bar(dis) {
@@ -1747,8 +1764,8 @@ PAGES.backup = {
     const { up, down, conflicts, switchUp, switchDown, notesUp, notesDown } = BK, waiting = conflicts.filter(c => !bkChoice[c.key]).length, here = conflicts.filter(c => bkChoice[c.key] === 'here').length;
     const a = up.length + switchUp.length + notesUp.length + here, b = down.length + switchDown.length + notesDown.length + conflicts.length - waiting - here, same = !(a + b + waiting);
     const parts = [a && `上传 ${a} 处`, b && `下载 ${b} 处`].filter(Boolean).join('，');
-    return `<p class="msg grow" aria-live="polite">${esc(said || (waiting ? `有 ${waiting} 个两边都动过，先选好用哪一份` : same ? '都收好了，两边一样' : parts))}<small>${BK.at ? `上次同步 ${esc(BK.at)}` : '还没同步过'}</small></p>
-      <button type="button" class="btn" data-bk="disconnect" ${dis}>断开</button><button type="button" class="btn" data-bk="check" ${dis}>查一遍</button>${same && !BK.skipped.length ? '' : `<button type="button" class="btn" data-bk="list">看清单</button>`}
+    return `<p class="msg grow" aria-live="polite">${esc(said || (waiting ? `有 ${waiting} 个两边都动过，先选好用哪一份` : same ? (BK.held.length ? `其他的都一样了，有 ${BK.held.length} 个先没上传` : '都收好了，两边一样') : parts + (BK.held.length ? `，另有 ${BK.held.length} 个先不传` : '')))}<small>${BK.at ? `上次同步 ${esc(BK.at)}` : '还没同步过'}</small></p>
+      <button type="button" class="btn" data-bk="disconnect" ${dis}>断开</button><button type="button" class="btn" data-bk="check" ${dis}>查一遍</button>${same && !BK.skipped.length && !BK.held.length && !BK.leaked.length ? '' : `<button type="button" class="btn" data-bk="list">看清单</button>`}
       ${same ? '' : waiting ? `<button type="button" class="btn btn-brand" data-bk="choose" ${dis}>选哪一份</button>` : `<button type="button" class="btn btn-brand" data-bk="run" ${dis}>同步</button>`}`;
   },
   async click(e) {
@@ -1782,7 +1799,7 @@ async function runBackup() {
     if (!r.done) { said = '其他电脑刚刚又有改动，请再看一眼'; return; }
     bkChoice = {};
     bkError = r.errors.length ? `有 ${r.errors.length} 项没完成，下次同步会再试：${r.errors.join('；')}` : '';
-    said = r.errors.length ? '完成了一部分' : '都收好了。另一台电脑上点一下同步，就一样了';
+    said = r.errors.length ? '完成了一部分' : BK.held.length ? `其他的收好了。有 ${BK.held.length} 个 skill 里好像有密钥，先没上传` : '都收好了。另一台电脑上点一下同步，就一样了';
   });
   bkSending = false;
   render();
