@@ -33,7 +33,7 @@ b { font-weight: 600; }
 svg { display: block; flex: none; }
 :focus { outline: none; }
 :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; border-radius: 10px; }
-.top :focus-visible, .plot :focus-visible, .bar :focus-visible { outline-color: var(--sun); }
+.top :focus-visible, .plot :focus-visible { outline-color: var(--sun); }
 .install-dialog:focus-visible, main:focus-visible { outline: none; }
 .mono { font-family: var(--mono); font-size: .92em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -90,20 +90,19 @@ svg { display: block; flex: none; }
 /* ---------------------------------------------------------------- the bar: only there when something waits */
 .bar { z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 24px; background: var(--card); border-top: 1.5px solid var(--line); }
 .bar:empty { display: none; }
-.bar.float { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 9px 10px 9px 20px; border: 0; border-radius: 18px; background: var(--ink); color: #fff; box-shadow: 0 8px 28px rgba(18, 11, 74, .34); }
 .bar .msg { min-width: 0; font-size: 15px; font-weight: 600; } .bar .msg small { display: block; max-width: 460px; font-size: 12.5px; font-weight: 400; opacity: .8; }
-.bar.float .btn { background: #2E2768; box-shadow: none; color: #fff; } .bar.float .btn:not(:disabled):hover { background: #3D3580; } .bar.float .btn-brand, .bar.float .btn-brand:not(:disabled):hover { background: var(--sun); color: var(--ink); }
-.pick-ai { display: flex; gap: 4px; overflow-x: auto; padding: 4px; margin: -4px 0; }
-.pick-ai button { flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 11px 0 8px; border-radius: 12px; background: #2E2768; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.btn-wait, .btn-wait:not(:disabled):hover { background: var(--sun); box-shadow: none; } .btn-wait:not(:disabled):hover { background: #FFC800; }
+.pick-ai { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; padding: 4px; margin: -4px 0; }
+.pick-ai button { flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 11px 0 8px; border-radius: 12px; background: var(--tint); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .pick-ai .lg { width: 24px; height: 24px; padding: 4px; border-radius: 7px; background: #fff; }
-.pick-ai button[aria-pressed=true] { background: var(--leaf); } .pick-ai button:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--sun); }
-.plist { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); max-height: 300px; overflow: auto; padding: 6px 18px; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: 0 8px 28px rgba(18, 11, 74, .28); }
+.pick-ai button[aria-pressed=true] { background: var(--leaf); color: #fff; } .pick-ai button:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--sky); }
+.bar { position: relative; } .plist { position: absolute; left: 24px; width: min(640px, calc(100% - 48px)); bottom: calc(100% + 8px); max-height: 300px; overflow: auto; padding: 6px 18px; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: 0 8px 28px rgba(18, 11, 74, .28); }
 .plist li { display: flex; align-items: center; gap: 10px; min-height: 40px; } .plist li + li { border-top: 1px solid var(--line); }
 
 /* ---------------------------------------------------------------- list on the left, one thing on the right */
 main { position: relative; overflow: auto; overscroll-behavior: contain; }
 .home { height: 100%; display: grid; grid-template-columns: 380px minmax(0, 1fr); }
-.list { overflow-y: auto; padding: 0 12px 90px 24px; scroll-padding-top: 34px; }
+.list { overflow-y: auto; padding: 0 12px 20px 24px; scroll-padding-top: 34px; }
 .list h2 { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; height: 32px; background: var(--paper); font-size: 13px; font-weight: 600; color: var(--muted); }
 .li { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 12px; }
 .li:hover { background: var(--tint); }
@@ -132,24 +131,25 @@ main { position: relative; overflow: auto; overscroll-behavior: contain; }
 .tag[aria-pressed=false] .lg svg { filter: grayscale(1); opacity: .62; } .tag:not(:disabled):hover .lg { box-shadow: 0 0 0 .26em var(--sun); }
 .branch { position: absolute; display: flex; align-items: center; gap: .5em; padding: .35em .9em; border-radius: 1em; background: var(--cream); color: var(--ink); font-weight: 600; white-space: nowrap; } .branch small { font-weight: 400; }
 .branch[aria-pressed=true] { background: var(--stem); }
-.plot .count { position: absolute; left: 20px; bottom: 16px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.plot .count { position: absolute; left: 20px; bottom: 12px; color: var(--ink); font-size: 14px; line-height: 1.4; font-weight: 600; } .plot .count small { display: block; font-size: 13px; font-weight: 500; }
+.else { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding: 8px 10px 8px 12px; border-radius: 12px; background: #FFF1BF; font-size: 13.5px; }
 
 /* ---------------------------------------------------------------- the table */
-.tbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; padding: 0 24px 96px; }
-.tbl thead th { position: sticky; top: 0; z-index: 3; height: 66px; padding: 0 2px 8px; background: var(--paper); border-bottom: 1.5px solid var(--line); vertical-align: bottom; font-weight: 600; }
+.tbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; padding: 0 24px 24px; }
+.tbl thead th { position: sticky; top: 0; z-index: 3; height: 50px; padding: 0 2px 5px; background: var(--paper); border-bottom: 1.5px solid var(--line); vertical-align: bottom; font-weight: 600; }
 .tbl .nm { position: sticky; left: 0; z-index: 2; background: var(--card); text-align: left; } .tbl thead .nm { z-index: 4; background: var(--paper); font-size: 13px; color: var(--muted); padding-left: 14px; }
-.col { width: 82px; padding: 6px 2px 5px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 15px; font-weight: 600; white-space: nowrap; } .col:hover { background: var(--tint); } .col[aria-pressed=true] { background: var(--sky); color: #fff; }
-.col .lg { width: 24px; height: 24px; } .col[aria-pressed=true] .lg { padding: 3px; border-radius: 7px; background: #fff; } .col small { font-weight: 400; opacity: .75; }
-.grp th { height: 42px; padding: 10px 0 2px 6px; text-align: left; font-weight: 600; } .grp th > div { position: sticky; left: 6px; display: inline-flex; align-items: center; gap: 12px; } .grp button:first-child { display: flex; align-items: center; gap: 8px; } .grp small { font-weight: 400; color: var(--muted); } .grp svg { transition: transform .15s; } .grp [aria-expanded=false] svg { transform: rotate(-90deg); } .grp .linkish, .grp a { font-size: 13px; }
-.rw td { height: 46px; padding: 0; background: var(--card); border-bottom: 1px solid var(--line); text-align: center; } .rw:hover td { background: #FAF9FF; } .rw.on td { background: #EFEDFF; }
-.rw .nm > div { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; } .rw .nm button { min-width: 0; flex: 1; } .rw .nm b { display: block; font-size: 14px; line-height: 19px; } .rw .nm small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); } .rw .nm button:hover b { color: var(--sky); text-decoration: underline; text-underline-offset: 3px; }
+.col { width: 80px; padding: 3px 1px 4px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; line-height: 15px; font-weight: 600; white-space: nowrap; } .col:hover { background: var(--tint); } .col[aria-pressed=true] { background: var(--sky); color: #fff; }
+.col i { display: flex; align-items: center; gap: 5px; font-style: normal; font-weight: 400; } .col .lg { width: 21px; height: 21px; } .col[aria-pressed=true] .lg { padding: 2px; border-radius: 6px; background: #fff; }
+.grp th { height: 32px; padding: 3px 0 0 6px; text-align: left; font-weight: 600; } .grp th > div { position: sticky; left: 6px; display: inline-flex; align-items: center; gap: 12px; } .grp button:first-child { display: flex; align-items: center; gap: 8px; } .grp small { font-weight: 400; color: var(--muted); } .grp svg { transition: transform .15s; } .grp [aria-expanded=false] svg { transform: rotate(-90deg); } .grp .linkish, .grp a { font-size: 13px; }
+.rw td { height: 40px; padding: 0; background: var(--card); border-bottom: 1px solid var(--line); text-align: center; } .rw:hover td { background: #FAF9FF; } .rw.on td { background: #EFEDFF; }
+.rw .nm > div { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; } .rw .nm button { min-width: 0; flex: 1; } .rw .nm b { display: block; font-size: 14px; line-height: 18px; } .rw .nm small { display: block; font-size: 12.5px; line-height: 16px; color: var(--muted); } .rw .nm button:hover b { color: var(--sky); text-decoration: underline; text-underline-offset: 3px; }
 input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--sky); cursor: pointer; }
-.cell { width: 76px; height: 44px; display: inline-grid; place-items: center; font-size: 11.5px; color: var(--muted); } .cell::before { content: ''; width: 24px; height: 24px; border-radius: 50%; background: center / 7px 7px no-repeat radial-gradient(#C4C0DE 70%, transparent 74%); } .cell:not(:disabled):hover::before { box-shadow: inset 0 0 0 2px var(--sky); }
+.cell { width: 78px; height: 38px; display: inline-grid; place-items: center; font-size: 12px; color: var(--muted); } .cell::before { content: ''; width: 24px; height: 24px; border-radius: 50%; background: center / 7px 7px no-repeat radial-gradient(#C4C0DE 70%, transparent 74%); } .cell:not(:disabled):hover::before { box-shadow: inset 0 0 0 2px var(--sky); }
 .cell.on::before, .cell.pon::before { background: center / 24px no-repeat var(--flower); }
 .cell.via::before { background: center / 24px no-repeat var(--flower); opacity: .45; }
 .cell.pon::before { box-shadow: 0 0 0 3px var(--sun); } .cell.poff::before { box-shadow: inset 0 0 0 3px var(--sun); }
 .cell.t::before { display: none; }
-.legend { display: flex; align-items: center; gap: 4px 14px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; } .legend .cell { width: auto; height: 22px; display: inline-flex; gap: 5px; align-items: center; font-size: inherit; } .legend .cell::before { width: 18px; height: 18px; background-size: 18px; } .legend .cell.off::before { background-size: 7px 7px; width: 10px; }
+.legend { display: flex; align-items: center; gap: 4px 12px; margin-bottom: 2px; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; } .legend .cell { width: auto; height: 22px; display: inline-flex; gap: 5px; align-items: center; font-size: inherit; } .legend .cell::before { width: 16px; height: 16px; background-size: 16px; } .legend .cell.off::before { background-size: 7px 7px; width: 10px; }
 
 /* ---------------------------------------------------------------- pages that are one list */
 .page { max-width: 1440px; padding: 0 24px 40px; }
@@ -278,6 +278,7 @@ let progressStartedAt = 0;
 let view = VIEWS.some(([id]) => id === store.get('view')) ? store.get('view') : 'garden';
 let cur = store.get('skill') || '';   // the skill shown in the garden
 let F = { src: 'all', ai: 'all' };   // what the lists show: one source; an AI id, or 'none' = used by nobody
+let order = store.get('order') === 'used' ? 'used' : 'name';   // how the lists are sorted
 let folded = new Set();            // groups folded in the table
 let sel = new Set();
 let pending = new Map();           // skill SEP agent -> target on/off
@@ -431,14 +432,26 @@ function isAgentVisible(id) {
   return !!(a && ((a.enabled || []).length || (sh && (sh.enabled || []).length)));
 }
 function setAgentVisible(id, on) { visible[id] = !!on; store.set('railAgentVisible', JSON.stringify(visible)); }
+/** The one order for AIs, on every page: the same place in a row is always the same AI. */
+const ordered = list => [...list.filter(a => !isCloud(a) && !FED.includes(a.id) && a.id !== 'shared'), ...list.filter(a => FED.includes(a.id)), ...list.filter(isCloud), ...list.filter(a => a.id === 'shared')];
+const inOrder = ids => ordered([...new Set(ids)].map(id => agentById(id) || { id, dir: '~' })).map(a => a.id);
 function shownAgents() {
-  const shown = D.agents.filter(a => isAgentVisible(a.id)), list = shown.length ? shown : D.agents.slice();
-  return [...list.filter(a => !isCloud(a) && !FED.includes(a.id)), ...list.filter(a => FED.includes(a.id)), ...list.filter(isCloud)];
+  const shown = D.agents.filter(a => isAgentVisible(a.id));
+  return ordered(shown.length ? shown : D.agents);
 }
 const flowerAgents = () => { const list = shownAgents().filter(a => a.id !== 'shared'); return list.length ? list : D.agents.filter(a => a.id !== 'shared'); };
 const hasShared = () => !!agentById('shared') && isAgentVisible('shared');
 const fed = id => FED.includes(id) && !!agentById('shared');
 const viaShared = (skill, id, on = isOn) => fed(id) && on(skill, 'shared');
+/** ChatGPT and Claude Desktop have no folder: a skill is only in use there after you uploaded it, which only you can say. */
+let uploads = (() => { try { return JSON.parse(store.get('uploads')) || {}; } catch { return {}; } })();
+const isUploaded = (skill, id) => (uploads[id] || []).includes(skill);
+function setUploaded(id, names, on) {
+  const rest = (uploads[id] || []).filter(n => !names.includes(n));
+  uploads[id] = on ? [...rest, ...names] : rest;
+  store.set('uploads', JSON.stringify(uploads));
+}
+const waits = (skill, id) => { const a = agentById(id); return !!a && isCloud(a) && isOn(skill, id) && !isUploaded(skill, id); };
 const knows = (skill, id) => isOn(skill, id) || viaShared(skill, id) || isNative(skill, id);
 const knew = (skill, id) => baseOn(skill, id) || viaShared(skill, id, baseOn) || isNative(skill, id);
 const skillOf = name => D.skills.find(s => s.name === name);
@@ -509,20 +522,38 @@ function logoOf(id, attrs = '') {
 }
 /** The AIs that can use it, as marks. The names are in the tooltip and for screen readers. */
 function usersMarks(name, max = 5) {
-  const list = flowerAgents().filter(a => knows(name, a.id)), names = list.map(agentShort).join('、');
+  const list = flowerAgents().filter(a => knows(name, a.id)), names = list.map(a => agentShort(a) + (waits(name, a.id) ? '（待上传）' : '')).join('、');
   const show = list.length > max + 1 ? max : list.length;   // “+1” would take as much room as the one it hides
-  return list.length ? `<span class="lgs" title="${esc(names)}">${list.slice(0, show).map(a => logoOf(a.id)).join('')}${list.length > show ? `<small>+${list.length - show}</small>` : ''}<span class="sr">${esc(names)}</span></span>` : '<span class="lgs"><small>还没用</small></span>';
+  return list.length ? `<span class="lgs" title="${esc(names)}">${list.slice(0, show).map(a => logoOf(a.id, waits(name, a.id) ? 'style="opacity:.45"' : '')).join('')}${list.length > show ? `<small>+${list.length - show}</small>` : ''}<span class="sr">${esc(names)}</span></span>` : '<span class="lgs"><small>还没用</small></span>';
 }
 
 /* ---------------------------------------------------------------- finding: one search box, always in the same place */
 const query = () => $('#q').value.trim().toLowerCase();
 const matches = (s, q) => q.split(/\s+/).every(w => `${s.name} ${s.desc} ${s.path} ${s.source} ${s.pack || ''} ${s.repoUrl || ''}`.toLowerCase().includes(w));
-const users = name => flowerAgents().filter(a => knows(name, a.id));
+const users = name => flowerAgents().filter(a => knows(name, a.id) && !waits(name, a.id));
 /** Names that match come before descriptions that match. */
 function foundSkills() {
   const q = query(), hit = D.skills.filter(s => (!q || matches(s, q)) && (F.src === 'all' || groupOf(s).id === F.src) && (F.ai === 'all' || (F.ai === 'none' ? !users(s.name).length : knows(s.name, F.ai))));
-  return q ? hit.sort((a, b) => b.name.toLowerCase().includes(q) - a.name.toLowerCase().includes(q)) : hit;
+  const n = new Map(hit.map(s => [s.name, order === 'used' ? users(s.name).length : 0])), named = s => (q && s.name.toLowerCase().includes(q) ? 1 : 0);
+  return hit.sort((a, b) => named(b) - named(a) || n.get(b.name) - n.get(a.name) || a.name.localeCompare(b.name));
 }
+/** The same words may match something that is not on this page. Say where, one press away. */
+function elsewhere() {
+  const q = query();
+  if (!q) return [];
+  if (seedCount() && !SD) loadSeeds();   // brings the descriptions
+  const loose = new Map(looseIssues().map(it => [it.name, '']));
+  if (SD) SD.groups.forEach(g => loose.set(g.name, g.desc || ''));
+  const weeds = new Map(weedIssues().map(it => [weedKey(it), it]));
+  return [
+    [['garden', 'all'], '我的 skill 里有', D.skills.filter(s => matches(s, q)).length],
+    [['seeds'], '没收进来的有', [...loose].filter(([name, desc]) => matches({ name, desc, path: '', source: '' }, q)).length],
+    [['sprouts'], '有新版的有', updateGroups().filter(g => !g.error && `${g.title} ${[...g.names, ...g.removed].join(' ')}`.toLowerCase().includes(q)).length],
+    [['weeds'], '有问题的有', [...weeds.values()].filter(it => `${it.name} ${it.scope} ${it.path}`.toLowerCase().includes(q)).length],
+    [['leaves'], '回收站里有', (TR || []).filter(x => matches({ ...x, source: '' }, q)).length],
+  ].filter(([views, , n]) => n && !views.includes(view)).map(([views, label, n]) => ({ view: views[0], text: `${label} ${n} 个` }));
+}
+const elseHtml = () => { const list = elsewhere(); return list.length ? `<div class="else"><span>别处也有：</span>${list.map(x => `<button type="button" class="btn btn-sm" data-go="${x.view}">${x.text}</button>`).join('')}</div>` : ''; };
 /** The text with what was searched for marked in it. */
 function lit(text) {
   const q = query().split(/\s+/)[0], i = q ? text.toLowerCase().indexOf(q) : -1;
@@ -540,8 +571,9 @@ function renderFilters() {
   const opt = (v, now, label) => `<option value="${esc(v)}" ${v === now ? 'selected' : ''}>${esc(label)}</option>`;
   el.innerHTML = `<select class="sel ${F.src === 'all' ? '' : 'set'}" data-f="src" aria-label="来源">${opt('all', F.src, '全部来源')}${groups.map(g => opt(g.id, F.src, `${groupTitle(g)}（${g.skills.length}）`)).join('')}</select>
     <select class="sel ${F.ai === 'all' ? '' : 'set'}" data-f="ai" aria-label="哪个 AI 在用">${opt('all', F.ai, '全部 AI')}${flowerAgents().map(a => opt(a.id, F.ai, `${agentShort(a)} 在用的（${D.skills.filter(s => knows(s.name, a.id)).length}）`)).join('')}${opt('none', F.ai, `还没有 AI 用的（${D.skills.filter(s => !users(s.name).length).length}）`)}</select>
+    <select class="sel" data-f="order" aria-label="排序">${opt('name', order, '按名字排')}${opt('used', order, '用得多的在前')}</select>
     ${query() || F.src !== 'all' || F.ai !== 'all' ? `<span class="note" aria-live="polite">找到 ${n} 个</span><button type="button" class="linkish" data-clear>清除</button>` : ''}
-    ${view === 'all' ? '<span class="grow"></span><span class="legend" aria-hidden="true"><span class="cell t">点格子开关</span><span class="cell on">在用</span><span class="cell via">从共用枝来</span><span class="cell off">没用</span></span>' : '<span class="grow"></span><button type="button" class="btn ais-btn" data-ais title="选哪些 AI 显示在这里">选择 AI</button>'}`;
+    <span class="grow"></span><button type="button" class="btn ais-btn" data-ais title="选哪些 AI 显示在这里">选择 AI</button>`;
 }
 
 /* ---------------------------------------------------------------- header */
@@ -574,7 +606,7 @@ function run(name, ms, frame, end) {
 }
 function goalOf(skill) {
   const g = {};
-  flowerAgents().forEach(a => { const now = knows(skill, a.id), was = knew(skill, a.id); g[a.id] = now ? (was ? 1 : 0.56) : was ? 0.34 : 0; });
+  flowerAgents().forEach(a => { const now = knows(skill, a.id), was = knew(skill, a.id); g[a.id] = now ? (was && !waits(skill, a.id) ? 1 : 0.56) : was ? 0.34 : 0; });
   g.shared = hasShared() && isOn(skill, 'shared') ? 1 : 0;
   return g;
 }
@@ -638,7 +670,7 @@ function flowerNote(skill, a) {
   if (isBuiltin(skill, id)) return ['它自带的', 'w'];
   if (isNative(skill, id)) return ['有单独的一份', 'w'];
   if (on !== was) return [on ? '要开，等你确认' : viaShared(skill, id) ? '改从共用枝来，等你确认' : '要关，等你确认', 'w'];
-  if (on) return pl ? ['在用，和插件重复', 'w'] : [isCloud(a) ? '选上了，要手动上传' : '在用', 'y'];
+  if (on) return pl ? ['在用，和插件重复', 'w'] : [waits(skill, id) ? '待上传' : '在用', waits(skill, id) ? 'w' : 'y'];
   if (viaShared(skill, id)) return viaShared(skill, id, baseOn) ? ['在用，从共用枝来', 'y'] : ['要开，等你确认', 'w'];
   if (viaShared(skill, id, baseOn)) return ['要关，等你确认', 'w'];
   return pl ? ['插件里已经有', ''] : ['没用', ''];
@@ -654,9 +686,10 @@ function renderGarden() {
   // while searching, the first hit is shown at once
   if (!skillOf(cur)) { const all = buildGroups(D.skills).flatMap(g => g.skills); cur = (all.find(x => users(x.name).length > 1) || all[0]).name; }
   if (found.length && !found.some(s => s.name === cur)) cur = (groups[0].skills[0]).name;
+  if (!found.length) { $('#main').innerHTML = `<div class="page">${elseHtml()}<div class="empty"><b>${q ? '我的 skill 里没有' : '没有符合的'}</b>换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button></div></div>`; return; }
   const up = outdatedMap(), rm = removedMap(), s = skillOf(cur), old = !!$('.home');
   const list = groups.map(g => `${g.id === 'q' ? '' : `<h2><span class="cut">${esc(groupTitle(g))}</span>${g.skills.length}</h2>`}${g.skills.map(x => `<button type="button" class="li" data-bulb="${esc(x.name)}" aria-pressed="${x.name === cur}"><span class="grow"><b class="cut" title="${esc(x.name)}">${lit(x.name)}</b><small class="cut">${x.desc ? lit(x.desc) : '没写说明'}</small></span>${rm[x.name] ? '<span class="pill rm">下架</span>' : up[x.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}${usersMarks(x.name, 4)}</button>`).join('')}`).join('');
-  $('#main').innerHTML = `<div class="home"><nav class="list" id="list" aria-label="skill">${list || `<div class="empty"><b>没有找到</b>换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button></div>`}</nav>
+  $('#main').innerHTML = `<div class="home"><nav class="list" id="list" aria-label="skill">${elseHtml()}${list}</nav>
     <section class="detail" aria-label="${esc(cur)}"><div class="d-head"><div class="grow"><h1 class="${headName(s.name)}">${esc(s.name)}</h1>
         <p class="src">${esc(sourceText(s))}${s.repoUrl ? '，' + repoLinkHtml(s.repoUrl) : ''}</p><button type="button" class="desc" data-desc title="点一下看全">${esc(s.desc || '还没有写说明，AI 不知道什么时候该用它')}</button></div>
       <div class="acts">${up[cur] || rm[cur] ? `<button type="button" class="btn btn-brand" data-sprout="${esc(cur)}">${rm[cur] ? '作者下架了，看看' : '有新版，看看'}</button>` : ''}
@@ -686,10 +719,16 @@ function drawTags() {
     return `<button type="button" class="tag" data-flower="${esc(p.a.id)}" aria-pressed="${g > 0.5}" ${dis || (locked ? 'disabled' : '')} style="${locked ? 'opacity:1;' : ''}left:${n1(h[0] - w / 2)}px;top:${n1(h[1] - r)}px;width:${n1(w)}px;height:${n1(r * 2 + 42 / k)}px" title="${esc(p.a.dir || '没有本地文件夹，要打包后手动上传')}">
       ${logoOf(p.a.id, `style="top:${n1(r)}px;width:${n1(badge * 2)}px;height:${n1(badge * 2)}px;font-size:${px(14)}"`)}<b style="font-size:${px(14)};line-height:${px(20)}">${esc(agentShort(p.a))}</b><span class="${cls}" style="font-size:${px(12)};line-height:${px(17)}">${note}</span></button>`;
   }).join('')}${hasShared() ? `<button type="button" class="branch" data-flower="shared" aria-pressed="${shOn}" ${dis} title="${esc(SHARED_NOTE)}" style="left:${NECK[0] + 74}px;top:${PLANT.top + 22}px;font-size:${px(13.5)}">共用枝<small style="font-size:${px(12)}">${isNative(cur, 'shared') ? '有单独的一份' : shMoved ? '等你确认' : shOn ? '开着' : W < 560 ? '没开' : '一次开给 Codex、Cursor、Grok'}</small></button>` : ''}`;
-  const n = users(cur).length;
-  $('#plantCount').textContent = n ? `${flowerAgents().length} 个 AI 里，${n} 个在用` : '还没有 AI 用它，点一个图标就能开';
+  const n = users(cur).length, up = flowerAgents().filter(a => waits(cur, a.id)).map(agentShort);
+  $('#plantCount').innerHTML = `${n ? `${flowerAgents().length} 个 AI 里，${n} 个在用` : '还没有 AI 用它'}${up.length ? `，${esc(up.join('、'))} 待上传` : ''}<small>点图标就能开关</small>`;
 }
-window.addEventListener('resize', () => { if (view === 'garden' && D && !D.takeover && $('#scene')) { drawTags(); drawPlant(); } });
+/** The picture has another size: the window changed, or the bar below came or went. */
+let sceneSize = '';
+new ResizeObserver(() => {
+  const box = view === 'garden' && D && !D.takeover && $('#scene'), size = box ? `${box.clientWidth}x${box.clientHeight}` : '';
+  if (box && size !== sceneSize) { const ref = focusRef(); drawTags(); drawPlant(); giveFocus(ref); }
+  sceneSize = size;
+}).observe($('#main'));
 function flip(id) {
   if (isNative(cur, id)) { resolveNative(cur, id); return; }
   if (viaShared(cur, id) && !isOn(cur, id)) { said = `${nameOf(id)} 是从共用枝来的。想关掉它，点下面的“共用枝”`; render(); return; }
@@ -703,6 +742,7 @@ function cellOf(name, a) {
   if (isBuiltin(name, id)) return say('t', '工具自带的，不用管', '自带');
   if (isNative(name, id)) return say('t', '那里有单独的一份，点一下处理', '单独');
   if (on !== was) return on ? say('pon', '要开，等你确认') : say('poff', '要关，等你确认');
+  if (on && waits(name, id)) return say('t', '选上了，打包上传以后才能用', '待上传');
   if (on) return say('on', pl ? `在用，和插件 ${formatPluginTag(pl)} 重复` : '在用');
   if (viaShared(name, id)) return say('via', '在用，从共用枝来');
   return pl ? say('t', `插件 ${formatPluginTag(pl)} 里已经有`, '插件') : say('off', '没用');
@@ -710,14 +750,14 @@ function cellOf(name, a) {
 const tableAgents = () => [...flowerAgents(), ...(hasShared() ? [agentById('shared')] : [])];
 function renderAll() {
   const cols = tableAgents(), found = foundSkills(), q = query(), groups = buildGroups(found), up = outdatedMap(), rm = removedMap(), dis = busy ? 'disabled' : '', every = found.length > 0 && found.every(s => sel.has(s.name));
-  $('#main').innerHTML = !found.length ? `<div class="empty"><b>${D.skills.length ? '没有找到' : '还没有 skill'}</b>${D.skills.length ? '换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button>' : '点右上角“种新的”'}</div>` : `<table class="tbl" id="tbl" style="min-width:${(isNarrow() ? 190 : 300) + 82 * cols.length + 84 + 48}px"><colgroup><col>${cols.map(() => '<col style="width:82px">').join('')}<col style="width:84px"></colgroup><thead><tr><th class="nm" scope="col"><label style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-all ${every ? 'checked' : ''} ${dis}>${sel.size ? `选了 ${sel.size} 个` : `全选这 ${found.length} 个`}</label></th>
-    ${cols.map(a => `<th scope="col"><button type="button" class="col" ${a.id === 'shared' ? `disabled style="opacity:1" title="${esc(SHARED_NOTE)}"` : `data-only="${esc(a.id)}" aria-pressed="${F.ai === a.id}" title="只看 ${esc(agentShort(a))} 在用的"`}>${logoOf(a.id)}<span>${esc(agentShort(a))}</span><small>${D.skills.filter(s => (a.id === 'shared' ? isOn(s.name, 'shared') : knows(s.name, a.id))).length}</small></button></th>`).join('')}<th scope="col"><button type="button" class="linkish" data-ais style="padding:0 12px 6px;font-size:12.5px;white-space:nowrap">选择 AI</button></th></tr></thead>
+  $('#main').innerHTML = !found.length ? `<div class="page">${elseHtml()}</div><div class="empty"><b>${D.skills.length ? '没有找到' : '还没有 skill'}</b>${D.skills.length ? '换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button>' : '点右上角“种新的”'}</div>` : `${elsewhere().length ? `<div class="page" style="padding-bottom:0">${elseHtml()}</div>` : ''}<table class="tbl" id="tbl" style="min-width:${(isNarrow() ? 190 : 300) + 84 * cols.length + 48}px"><colgroup><col>${cols.map(() => '<col style="width:84px">').join('')}</colgroup><thead><tr><th class="nm" scope="col"><span class="legend" aria-hidden="true"><span class="cell on">在用</span>${hasShared() ? '<span class="cell via">从共用枝来</span>' : ''}<span class="cell off">没用</span></span><label style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-all ${every ? 'checked' : ''} ${dis}>${sel.size ? `选了 ${sel.size} 个` : `全选这 ${found.length} 个`}</label></th>
+    ${cols.map(a => `<th scope="col"><button type="button" class="col" ${a.id === 'shared' ? `disabled style="opacity:1" title="${esc(SHARED_NOTE)}"` : `data-only="${esc(a.id)}" aria-pressed="${F.ai === a.id}" title="只看 ${esc(agentShort(a))} 在用的"`}><i>${logoOf(a.id)}${D.skills.filter(s => (a.id === 'shared' ? isOn(s.name, 'shared') : knows(s.name, a.id))).length}</i><span>${esc(agentShort(a))}</span></button></th>`).join('')}</tr></thead>
     <tbody>${groups.map(g => {
       const names = g.skills.map(s => s.name), shut = folded.has(g.id) && !q, news = g.isPack && names.find(n => up[n] || rm[n]), full = names.every(n => sel.has(n));
-      return `<tr class="grp"><th colspan="${cols.length + 2}" scope="colgroup"><div><button type="button" data-fold="${esc(g.id)}" aria-expanded="${!shut}">${chevron}${esc(groupTitle(g))} <small>${names.length}</small></button><button type="button" class="linkish" data-bed="${esc(g.id)}">${full ? '取消选择' : '整组选中'}</button>${news ? `<button type="button" class="linkish" data-sprout="${esc(news)}">有新版，看看</button>` : ''}${g.repoUrl ? repoLinkHtml(g.repoUrl) : ''}</div></th></tr>${shut ? '' : g.skills.map(s => `<tr class="rw ${sel.has(s.name) ? 'on' : ''}"><td class="nm"><div><input type="checkbox" data-pick="${esc(s.name)}" aria-label="选中 ${esc(s.name)}" ${sel.has(s.name) ? 'checked' : ''} ${dis}><button type="button" data-open="${esc(s.name)}" title="${esc(s.desc)}"><b class="cut">${lit(s.name)}</b><small class="cut">${s.desc ? lit(s.desc) : '没写说明'}</small></button>${rm[s.name] ? '<span class="pill rm">下架</span>' : up[s.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}</div></td>${cols.map(a => {
+      return `<tr class="grp"><th colspan="${cols.length + 1}" scope="colgroup"><div><button type="button" data-fold="${esc(g.id)}" aria-expanded="${!shut}">${chevron}${esc(groupTitle(g))} <small>${names.length}</small></button><button type="button" class="linkish" data-bed="${esc(g.id)}">${full ? '取消选择' : '整组选中'}</button>${news ? `<button type="button" class="linkish" data-sprout="${esc(news)}">有新版，看看</button>` : ''}${g.repoUrl ? repoLinkHtml(g.repoUrl) : ''}</div></th></tr>${shut ? '' : g.skills.map(s => `<tr class="rw ${sel.has(s.name) ? 'on' : ''}"><td class="nm"><div><input type="checkbox" data-pick="${esc(s.name)}" aria-label="选中 ${esc(s.name)}" ${sel.has(s.name) ? 'checked' : ''} ${dis}><button type="button" data-open="${esc(s.name)}" title="${esc(s.desc)}"><b class="cut">${lit(s.name)}</b><small class="cut">${s.desc ? lit(s.desc) : '没写说明'}</small></button>${rm[s.name] ? '<span class="pill rm">下架</span>' : up[s.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}</div></td>${cols.map(a => {
         const [cls, tip, text] = cellOf(s.name, a), what = `${s.name} 在 ${agentShort(a)}：${tip}`;
-        return `<td><button type="button" class="cell ${cls}" data-cell="${esc(s.name)}" data-agent="${esc(a.id)}" aria-pressed="${['on', 'pon', 'via'].includes(cls)}" aria-label="${esc(what)}" title="${esc(what)}" ${isBuiltin(s.name, a.id) ? 'disabled' : dis}>${text}</button></td>`;
-      }).join('')}<td></td></tr>`).join('')}`;
+        return `<td><button type="button" class="cell ${cls}" data-cell="${esc(s.name)}" data-agent="${esc(a.id)}" aria-pressed="${knows(s.name, a.id)}" aria-label="${esc(what)}" title="${esc(what)}" ${isBuiltin(s.name, a.id) ? 'disabled' : dis}>${text}</button></td>`;
+      }).join('')}</tr>`).join('')}`;
     }).join('')}</tbody></table>`;
 }
 
@@ -725,7 +765,7 @@ function renderAll() {
 function openAis() {
   openSheet(() => ({
     title: '显示哪些 AI', sub: '只影响这里看到什么，不会改动任何开关',
-    body: `<div class="ais" role="group">${D.agents.map(a => `<button type="button" role="switch" aria-checked="${isAgentVisible(a.id)}" data-vis="${esc(a.id)}">${logoOf(a.id)}<span>${esc(agentShort(a))}<small>${(a.enabled || []).length} 个 skill</small></span></button>`).join('')}</div>`,
+    body: `<div class="ais" role="group">${ordered(D.agents).map(a => `<button type="button" role="switch" aria-checked="${isAgentVisible(a.id)}" data-vis="${esc(a.id)}">${logoOf(a.id)}<span>${esc(agentShort(a))}<small>${(a.enabled || []).length} 个 skill</small></span></button>`).join('')}</div>`,
     foot: '<div class="install-foot-actions"><button type="button" class="btn btn-brand" data-sheet-close>好了</button></div>',
   }), e => {
     const b = e.target.closest('[data-vis]');
@@ -741,7 +781,7 @@ function pendingHtml(short) {
   const rows = pendingRows(), dis = busy ? 'disabled' : '', first = rows.slice(0, 2).map(x => `${nameOf(x.agent)} ${x.on ? '开' : '关'} ${x.skill}`).join('，');
   return (pendingOpen ? `<ul class="plist" aria-label="还没确认的改动">${rows.map(x => `<li><span class="pill ${x.on ? 'up' : 'rm'}">${x.on ? '开' : '关'}</span><span class="grow" style="overflow-wrap:anywhere">${esc(x.skill)}</span>${logoOf(x.agent)}<span>${esc(nameOf(x.agent))}</span><button type="button" class="linkish" data-undo="${esc(x.skill)}" data-undo-agent="${esc(x.agent)}" ${dis}>撤回</button></li>`).join('')}</ul>` : '')
     + (short ? '' : `<p class="msg" aria-live="polite">${rows.length} 处改动，确认后生效<small class="cut">${esc(first)}${rows.length > 2 ? '……' : ''}</small></p><button type="button" class="btn" data-pending="details" aria-expanded="${pendingOpen}">${pendingOpen ? '收起清单' : '看清单'}</button><button type="button" class="btn" data-pending="discard" ${dis}>恢复原样</button>`)
-    + `<button type="button" class="btn btn-brand" data-pending="apply" ${dis}>确认 ${rows.length} 处</button>`;
+    + `<button type="button" class="btn btn-wait" data-pending="apply" ${dis}>确认 ${rows.length} 处</button>`;
 }
 function pickBar() {
   const names = [...sel], dis = busy ? 'disabled' : '';
@@ -754,7 +794,6 @@ let barFor = '';
 function renderBar() {
   const bar = $('#bar'), list = $('.plist'), ai = $('.pick-ai'), top = list ? list.scrollTop : 0, left = ai ? ai.scrollLeft : 0, home = view === 'garden' || view === 'all';
   if (!pending.size) pendingOpen = false;
-  bar.classList.toggle('float', home);
   if (home) bar.innerHTML = view === 'all' && sel.size ? pickBar() + (pending.size ? pendingHtml(true) : '')
     : pending.size ? pendingHtml()
       : view === 'all' && agentById(F.ai) && isCloud(agentById(F.ai)) ? `<p class="msg">${esc(nameOf(F.ai))} 只能手动上传</p><button type="button" class="btn btn-brand" data-pack="${esc(F.ai)}" ${busy ? 'disabled' : ''}>把开着的打包成 zip</button>` : '';
@@ -1145,7 +1184,7 @@ async function fetchSeeds() {
     SD = { groups: data.groups, put, open: null };
   } catch (e) { SD = { groups: [], put: {}, open: null, error: e instanceof TypeError ? '连不上 skillctl，请确认它还在运行' : e.message }; }
   sdStamp = stamp;   // also after a failure: try again when something changed, not all the time
-  if (D && view === 'seeds') render();
+  if (D && (view === 'seeds' || query())) render();
 }
 /** What happens to a skill that is in the store already; otherwise the pot decides. */
 function seedOutcome(g, to, version) {
@@ -1191,8 +1230,6 @@ function openVersions(g, to) {
     if (SHEET === mine) drawSheet();
   });
 }
-/** Always in the same order, so the same place in the row is always the same AI. */
-const inOrder = ids => { const all = D.agents.map(a => a.id), at = id => (all.indexOf(id) + 1) || 99; return [...new Set(ids)].sort((a, b) => at(a) - at(b)); };
 const seedPlaces = g => inOrder(g.versions.flatMap(v => v.where.map(x => x.agent)));
 function seedRow(g, dis) {
   const r = SD.put[g.name], ids = seedPlaces(g), many = g.versions.length > 1, chosen = r && many && g.versions.find(v => v.id === r.version), open = SD.open === g.name, to = g.store ? [g.to, 'builtin'] : ['mine', 'vendor', 'builtin'];
@@ -1210,7 +1247,7 @@ function renderSeeds() {
   const q = query(), dis = busy ? 'disabled' : '', all = SD ? SD.groups : [], shown = all.filter(g => !q || matches({ name: g.name, desc: g.desc, path: seedPlaces(g).map(nameOf).join(' '), source: '' }, q));
   $('#main').innerHTML = `<div class="page">${!SD ? '<div class="empty">正在看看有没有散落的…</div>' : SD.error ? `<div class="empty"><b>没读到</b>${esc(SD.error)}</div>` : !all.length ? `<div class="empty">${bloom('claude', 96, PALS[2])}<b>都收好了</b>散落在各个 AI 文件夹里的 skill 都归花园管了。以后手动装了新的，会出现在这里。</div>`
     : `<div class="p-head"><h1 class="head">散落的种子</h1><p>这 ${all.length} 个 skill 各自躺在 AI 的文件夹里。选好归哪一类，再点“种下去”，就只存一份，原来的 AI 照常能用。</p></div>
-      <ul class="rows">${shown.map(g => seedRow(g, dis)).join('') || '<li class="empty">没有找到，换个词试试</li>'}</ul>`}</div>`;
+      ${elseHtml()}<ul class="rows">${shown.map(g => seedRow(g, dis)).join('') || '<li class="empty">没有找到，换个词试试</li>'}</ul>`}</div>`;
 }
 async function plantSeeds() {
   const items = Object.entries(SD.put).map(([name, r]) => ({ name, to: r.to, version: r.version }));
@@ -1294,7 +1331,7 @@ function renderSprouts() {
     const anyHidden = files.length > 0 && diffFiles(files, () => false).hidden;
     head = `<div class="grow"><h1 class="${headName(g.title)}">${esc(g.title)}</h1><p class="src">${gone ? '不会再有新版，手里的照常能用' : pv.loading ? '正在和作者的最新版逐个文件对比…' : pv.error ? '' : `${files.length + (pv.more || 0)} 个文件有变化，新增 ${sum('add')} 行，删掉 ${sum('del')} 行`}</p></div>
       <div class="acts" style="max-width:none">${(skillOf(mine) || {}).origin === 'mine' ? '' : `<button type="button" class="btn ${gone ? 'btn-brand' : ''}" data-fork="${esc(mine)}" ${dis} title="复制一份到 ~/skill-sources/mine，以后更新不会动它">${gone ? '变成自己的' : total > 1 ? `留一份 ${esc(mine)} 自己改` : '留一份自己改'}</button>`}
-        <button type="button" class="btn ${gone ? 'btn-danger' : 'btn-brand'}" data-swap ${dis || (pv.loading ? 'disabled' : '')} title="${gone ? '' : '换完不满意，还能换回来'}">${gone ? '放进落叶堆' : total > 1 ? `换成新的，共 ${total} 个` : '换成新的'}</button></div>`;
+        <button type="button" class="btn ${gone ? 'btn-danger' : 'btn-brand'}" data-swap ${dis || (pv.loading ? 'disabled' : '')} title="${gone ? '' : '换完不满意，还能换回来'}">${gone ? '放进落叶堆' : g.removed.length ? `更新，同时摘掉 ${g.removed.length} 个` : total > 1 ? `换成新的，共 ${total} 个` : '换成新的'}</button></div>`;
     body = gone ? `<div class="page" style="padding:0 4px"><p style="max-width:62ch">${g.git ? `作者从仓库里删掉了 ${esc(g.removed.join('、'))}。` : '作者把它从仓库里删掉了。'}想继续用，点“变成自己的”，以后自己改。不想要了，就放进落叶堆。</p><div style="margin-top:14px">${using(g.removed)}</div></div>`
       : `<div class="u-body"><div class="u-info">${pv.error ? `<div class="alert rm">没读到改动：${esc(pv.error)}</div>` : ''}
         ${anyHidden ? '<div class="alert rm">改动里有看不见的特殊字符（已用 U+ 标出），可能被用来藏指令，请看清楚再换</div>' : ''}
@@ -1309,8 +1346,8 @@ function renderSprouts() {
     head = `<div class="grow"><h1 class="${headName(old.title)}">${esc(old.title)}</h1><p class="src">${esc(old.at)} 换成了新版</p></div><div class="acts"><button type="button" class="btn btn-brand" data-back="${esc(old.id)}" ${dis}>换回旧版</button></div>`;
     body = `<p style="padding:0 4px;max-width:62ch">用着不顺手，可以换回更新前的那一版，开关也会恢复。想要新版，随时能再换。${old.git && old.names.length > 1 ? `<br><br>一起换回的有：${esc(old.names.slice(0, 20).join('、'))}${old.names.length > 20 ? ` 等 ${old.names.length} 个` : ''}` : ''}</p>`;
   }
-  $('#main').innerHTML = all.length ? `<div class="home"><nav class="list" id="list" aria-label="更新">${list}</nav><section class="detail"><div class="d-head">${head}</div>${body}</section></div>`
-    : `<div class="page"><div class="empty">${bloom('chatgpt', 96, PALS[2])}<b>${q ? '没有找到' : at ? '都是最新的' : '还没查过新版'}</b>${q ? '换个词试试' : '网上来的 skill 出了新版，会先列在这里，看清楚改了什么再决定换不换。'}</div></div>`;
+  $('#main').innerHTML = all.length ? `<div class="home"><nav class="list" id="list" aria-label="更新">${elseHtml()}${list}</nav><section class="detail"><div class="d-head">${head}</div>${body}</section></div>`
+    : `<div class="page">${elseHtml()}<div class="empty">${bloom('chatgpt', 96, PALS[2])}<b>${q ? '没有找到' : at ? '都是最新的' : '还没查过新版'}</b>${q ? '换个词试试' : '网上来的 skill 出了新版，会先列在这里，看清楚改了什么再决定换不换。'}</div></div>`;
 }
 PAGES.sprouts = {
   render: renderSprouts,
@@ -1329,11 +1366,16 @@ async function runUpdate(g, reviewed) {
   const gone = !g.names.length;
   if (gone && !await ask({ title: `把“${g.removed.join('、')}”放进落叶堆？`, body: '所有 AI 都不再用它。随时能捡回来。', yes: '放进落叶堆', danger: true })) return;
   if (!gone && upCache[upKey(g)] && upCache[upKey(g)].error && !await ask({ title: '没看到改动内容，还要换吗？', body: '这次没读到新版改了什么。换完不满意，还能换回来。', yes: '还是要换' })) return;
+  if (!gone && g.removed.length) {
+    const inUse = g.removed.filter(n => users(n).length), some = (list, max) => `${list.slice(0, max).join('、')}${list.length > max ? ` 等 ${list.length} 个` : ''}`;
+    if (!await ask({ title: `更新“${g.title}”，会同时摘掉 ${g.removed.length} 个 skill`, body: `作者在新版里删掉了：${some(g.removed, 8)}。\n\n${inUse.length ? `其中 ${inUse.length} 个你正在用：${inUse.slice(0, 6).map(n => `${n}（${users(n).map(agentShort).join('、')}）`).join('；')}${inUse.length > 6 ? ' 等' : ''}。想留着，先点“算了”，再给它“留一份自己改”。` : '它们都没有 AI 在用。'}\n\n摘掉的在落叶堆里，更新后也能整个换回旧版。`, yes: `更新，摘掉 ${g.removed.length} 个`, danger: true })) return;
+  }
   await withProgress(gone ? '正在收进落叶堆…' : '正在换新…', gone ? '' : '从作者那里取新版，可能要几分钟，请不要关闭页面', '没换成', async () => {
     const data = await postJson('/api/update', { skills: [...g.names, ...g.removed], rev: reviewed && reviewed.rev });
     const n = (data.updated || []).length, r = (data.removed || []).length;
     const why = (data.log || []).find(x => x.startsWith('✗'));
     D = data.data;
+    Object.keys(uploads).forEach(id => setUploaded(id, data.updated || [], false));   // what was uploaded is the old version now
     said = n || r ? [n && `换好了 ${n} 个，不满意还能换回来`, r && `${r} 个放进了落叶堆`].filter(Boolean).join('，') : `没换成。${why ? why.slice(2) : ''}`;
     UP = { sel: rollbackOf(g.id) ? g.id : null, tab: null };   // stay here, with the way back in reach
     loadTrash();
@@ -1381,8 +1423,8 @@ function renderWeeds() {
   if (weedFilter !== 'all' && !L[weedFilter].length) weedFilter = 'all';
   L[weedFilter].filter(it => !q || `${it.name} ${it.scope} ${it.path}`.toLowerCase().includes(q)).forEach(it => { const k = weedKey(it); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
   shownIssues = [...groups.values()];
-  $('#main').innerHTML = `<div class="page">${down ? '<div class="empty"><b>没查成</b>没连上 skillctl，请确认它还在运行</div>' : !shownIssues.length ? `<div class="empty">${bloom('codex', 96, PALS[2])}<b>${q ? '没有找到' : '没有杂草'}</b>${q ? '换个词试试' : '快捷方式和源文件夹都好好的。每次打开都会自动查一遍。'}</div>`
-    : `<div class="p-head"><h1 class="head">${weedFilter === 'all' ? '该拔的草' : weedFilter === 'ignored' ? '先不管的' : '工具自带的'}</h1><p>${weedFilter === 'all' ? '自动查出来的小毛病，每条都写了是怎么回事。拿不准的点“先不管”，不影响使用。' : weedFilter === 'ignored' ? '你说过先不管，不会再提醒。' : '这些归工具自己管，花园不会动它们。'}</p></div>
+  $('#main').innerHTML = `<div class="page">${down ? '<div class="empty"><b>没查成</b>没连上 skillctl，请确认它还在运行</div>' : !shownIssues.length ? `${elseHtml()}<div class="empty">${bloom('codex', 96, PALS[2])}<b>${q ? '没有找到' : '没有杂草'}</b>${q ? '换个词试试' : '快捷方式和源文件夹都好好的。每次打开都会自动查一遍。'}</div>`
+    : `<div class="p-head"><h1 class="head">${weedFilter === 'all' ? '该拔的草' : weedFilter === 'ignored' ? '先不管的' : '工具自带的'}</h1><p>${weedFilter === 'all' ? '自动查出来的小毛病，每条都写了是怎么回事。拿不准的点“先不管”，不影响使用。' : weedFilter === 'ignored' ? '你说过先不管，不会再提醒。' : '这些归工具自己管，花园不会动它们。'}</p></div>${elseHtml()}
       <ul class="rows">${shownIssues.map((list, i) => {
         const it = list[0], ids = inOrder(list.map(x => x.agentId).filter(Boolean)), [what, hint] = weedText(it), open = weedOpen === weedKey(it);
         return `<li><div class="r wd"><div class="c1"><b>${lit(it.name || it.scope || '')}</b> <span class="pill ${['broken', 'missing', 'conflict'].includes(it.kind) ? 'rm' : ''}">${KINDS[it.kind] || esc(it.kind)}</span>
@@ -1594,7 +1636,7 @@ function renderLeaves() {
   shown.forEach(x => { const d = leafDay(x.at); if (!days.has(d)) days.set(d, []); days.get(d).push(x); });
   $('#main').innerHTML = `<div class="page">${!TR ? '<div class="empty">正在看看…</div>' : !all.length ? `<div class="empty">${bloom('codebuddy', 96, DRY)}<b>地上干干净净</b>以后摘掉的、换下来的，都会先落在这里，随时能捡回来。</div>`
     : `<div class="p-head"><h1 class="head">落下的都还在</h1><p>摘掉的、换下来的都在这里，不会自己消失。共 ${all.length} 份，${formatBytes(all.reduce((n, x) => n + x.bytes, 0))}。</p></div>
-    ${[...days].map(([d, list]) => `<h2>${esc(d)}</h2><ul class="rows">${list.map(x => {
+    ${elseHtml()}${[...days].map(([d, list]) => `<h2>${esc(d)}</h2><ul class="rows">${list.map(x => {
       const ids = inOrder((x.agents || []).filter(agentById));
       return `<li class="r lf"><div class="c1"><b>${lit(x.name)}</b>${x.isSkill ? '' : ' <span class="pill">不是 skill</span>'}<div class="d cut" title="${esc(x.desc)}">${x.desc ? lit(x.desc) : `${x.files} 个文件，${formatBytes(x.bytes)}`}</div></div>
         <span class="path cut" title="${esc(x.path)}">${esc(x.path)}</span>${ids.length ? `<span class="lgs c2" title="捡回来会重新开给 ${esc(ids.map(nameOf).join('、'))}">${ids.slice(0, 5).map(id => logoOf(id)).join('')}${ids.length > 5 ? `<small>+${ids.length - 5}</small>` : ''}</span>` : '<span class="c2"></span>'}
@@ -2622,10 +2664,15 @@ async function forkSkill(name) {
   });
 }
 async function packAgent(id) {
+  let path = '';
   await withProgress('正在打包…', '每个开着的 skill 做成一个 zip', '没打包成', async () => {
     const r = await postJson('/api/pack', { agent: id });
-    said = `打包好了，文件夹已经打开，把里面的 zip 传到 ${nameOf(id)} 就行：${r.path}`;
+    path = r.path;
   });
+  if (path && await ask({ title: '打包好了，还差上传这一步', body: `文件夹已经打开，把里面的 zip 传到 ${nameOf(id)}。\n${path}\n\n传完以后点“都传好了”，这里就会标成在用。`, yes: '都传好了', no: '还没传' })) {
+    setUploaded(id, D.skills.map(s => s.name).filter(n => baseOn(n, id)), true);
+    render();
+  }
 }
 async function reveal(path) {
   if (view === 'garden') run('pulse', 1100, t => { G.pulse = t < 1 ? t : null; drawPlant(); });   // from the root into every flower
@@ -2706,6 +2753,7 @@ $('#shell').addEventListener('click', e => {
   const hit = name => { const el = e.target.closest(`[data-${name}]`); return el && !el.disabled ? el : null; };
   let b;
   if ((b = hit('view'))) { setView(b.dataset.view); return; }
+  if ((b = hit('go'))) { const q = $('#q').value; F = { src: 'all', ai: 'all' }; setView(b.dataset.go); $('#q').value = q; render(); return; }   // the same words, on another page
   if (e.target.closest('#installTopBtn') || hit('install')) { if (D && !D.takeover) openInstallModal(); return; }
   if (!D) return;
   if (hit('takeover')) {
@@ -2756,7 +2804,12 @@ $('#shell').addEventListener('click', e => {
   else if ((b = hit('sel'))) { if (b.dataset.sel === 'clear') { sel.clear(); render(); } else deleteSkills([...sel]); }
   else if (PAGES[view]) PAGES[view].click(e);
 });
-$('#filters').addEventListener('change', e => { const k = e.target.dataset.f; if (k) { F[k] = e.target.value; render(); } });
+$('#filters').addEventListener('change', e => {
+  const k = e.target.dataset.f;
+  if (!k) return;
+  if (k === 'order') { order = e.target.value; store.set('order', order); } else F[k] = e.target.value;
+  render();
+});
 $('#main').addEventListener('input', e => { if (e.target.id === 'bkUrl') bkUrl = e.target.value; });
 $('#main').addEventListener('keydown', e => { if (e.target.id === 'bkUrl' && e.key === 'Enter') connectBackup(false); });
 let typing = 0;
