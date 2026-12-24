@@ -69,6 +69,59 @@ class Base(unittest.TestCase):
 
 
 class Cli(Base):
+    def test_a_note_is_only_for_the_panel(self):
+        src = skill(STORE / 'vendor' / 'solo')
+        before = (src / 'SKILL.md').read_bytes()
+        sk.set_note('solo', '拆分 PDF')
+        note = lambda: [x['note'] for x in sk.api_data()['skills'] if x['name'] == 'solo']
+        self.assertEqual((note(), (src / 'SKILL.md').read_bytes()), (['拆分 PDF'], before))
+        sk.remove_skills(['solo'])
+        sk.restore_trash(sk.trash_items()[0]['id'])
+        self.assertEqual(note(), ['拆分 PDF'], 'picked up from the trash with its note')
+        with self.assertRaises(ValueError):
+            sk.set_note('solo', '长' * 201)
+        with self.assertRaises(ValueError):
+            sk.set_note('nobody', 'x')
+        sk.set_note('solo', ' ')
+        self.assertEqual(note(), [''])
+
+    def test_take_a_whole_set_from_its_repository(self):
+        repo = TMP / 'fake repo'
+        sk._rmtree(str(repo)) if repo.exists() else None
+        for n, d in (('kv', '新版'), ('r2', '说明'), ('mine-too', '仓库的'), ('unused', '说明')):
+            skill(repo / 'skills' / n, d)
+        skill(STORE / 'mine' / 'mine-too')
+        for a in ('.claude', '.codex'):
+            skill(HOME / a / 'skills/kv', '旧版'); skill(HOME / a / 'skills/r2')
+        skill(HOME / '.cursor/skills/other')
+        self.state(claude=[], codex=[], cursor=[])
+        self.assertEqual({g['name']: g['known'] for g in sk.adopt_plan()}, {'kv': False, 'r2': False, 'other': False})
+        tree = {'sha': 'c' * 40, 'tree': [{'type': 'tree', 'path': f'skills/{n}', 'sha': n.ljust(40, '0')} for n in ('kv', 'r2')]}
+
+        def fetch(parsed, tmp):
+            shutil.copytree(repo, f'{tmp}/repo')
+            return f'{tmp}/repo', 'c' * 40, tree, []
+        with mock.patch.object(sk, '_fetch_github_to_dir', fetch):
+            plan = sk.adopt_repo_plan('github.com/acme/skills')
+            self.assertEqual([(x['name'], x['same'], x['where']) for x in plan['rows']],
+                             [('kv', False, ['claude', 'codex']), ('r2', True, ['claude', 'codex'])])
+            diff = sk.adopt_repo_diff(plan['token'], 'kv')['files']
+            self.assertEqual([(f['path'], f['add'], f['del']) for f in diff], [('SKILL.md', 1, 1)])
+            with self.assertRaises(ValueError):
+                sk.adopt_from_repo(plan['token'], ['kv', 'other'])   # not from there: nothing happens at all
+            self.assertFalse(sk._is_link(str(HOME / '.claude/skills/kv')))
+            res = sk.adopt_from_repo(plan['token'], ['kv', 'r2'])
+        self.assertEqual((res['errors'], res['done']), ([], 2))
+        store = STORE / 'vendor/acme-skills'
+        for a in ('.claude', '.codex'):
+            self.assertLinked(HOME / a / 'skills/kv', store / 'kv')
+        self.assertIn('新版', (store / 'kv/SKILL.md').read_text(encoding='utf-8'))
+        self.assertFalse((store / 'unused').exists())
+        self.assertEqual(sum(x['name'] == 'kv' and x['desc'] == '旧版' for x in sk.trash_items()), 2, 'the loose copies can be restored')
+        self.assertEqual(sk.load_lock()['kv']['source'], 'acme/skills')   # so updates are offered from now on
+        with self.assertRaises(ValueError):
+            sk.adopt_repo_diff(plan['token'], 'kv')   # the download is gone
+
     def test_sync_links_and_unlink_keeps_source(self):
         src = skill(STORE / 'mine' / 'weekly')
         self.state(claude=['weekly'], cursor=['weekly'])
@@ -443,7 +496,7 @@ class Backup(unittest.TestCase):
         if r['done']:
             self.assertEqual(r['errors'], [])
             again = r['plan']
-            self.assertEqual([again[k] for k in ('up', 'down', 'conflicts', 'switchUp', 'switchDown')], [[]] * 5, 'must settle')
+            self.assertEqual([again[k] for k in ('up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown')], [[]] * 7, 'must settle')
         return r
 
     def on(self, home, agent, *names):
@@ -465,6 +518,29 @@ class Backup(unittest.TestCase):
 
     def edit(self, home, rel, text):
         (home / 'skill-sources' / rel / 'SKILL.md').write_bytes(text.encode())
+
+    def test_notes_travel_and_an_older_version_does_not_wipe_them(self):
+        self.pair()
+        note = lambda home: self.call(home, "{x['name']: x['note'] for x in api_data()['skills'] if x['note']}")
+        self.call(self.a, "set_note('three', '  写周报\\n用的 ')")
+        self.assertEqual(self.call(self.a, "backup_status()['notesUp']"), ['three'])
+        self.run_sync(self.a)
+        self.assertEqual(self.call(self.b, "backup_status()['notesDown']"), ['three'])
+        self.run_sync(self.b)
+        self.assertEqual(note(self.b), {'three': '写周报 用的'})
+        # both sides write: each keeps its own line, and removing one is passed on too
+        self.call(self.a, "set_note('one', '甲')"); self.call(self.b, "set_note('three', '')")
+        self.run_sync(self.a); self.run_sync(self.b); self.run_sync(self.a)
+        self.assertEqual((note(self.a), note(self.b)), ({'one': '甲'}, {'one': '甲'}))
+        # a computer with an older skillctl writes the file without the notes
+        old = self.dir / 'old'
+        subprocess.run(['git', 'clone', '-q', str(self.remote), str(old)], check=True, env=ENV)
+        meta = json.loads((old / sk.BACKUP_META).read_text(encoding='utf-8'))
+        self.assertEqual(meta.pop('notes'), {'one': '甲'})
+        (old / sk.BACKUP_META).write_text(json.dumps(meta), encoding='utf-8')
+        git(old, 'commit', '-qam', 'older version'); git(old, 'push', '-q', 'origin', 'HEAD:main')
+        self.run_sync(self.a)
+        self.assertEqual(note(self.a), {'one': '甲'})
 
     def test_new_computer_gets_everything(self):
         script = skill(self.a / 'skill-sources/mine/one') / 'scripts/run.sh'
