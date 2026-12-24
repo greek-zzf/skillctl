@@ -2455,7 +2455,7 @@ def _preview_pack(pack_dir, name):
 # and which AI uses what. A "unit" is one folder directly below mine/ or vendor/. Units are merged
 # three-way against the last sync; if both computers changed one, the user picks a side.
 BACKUP = f'{HUB}/backup'             # clone of the private repo
-BACKUP_CFG = f'{HUB}/backup.json'    # {url, branch, at, units, cells}: the state at the last sync
+BACKUP_CFG = f'{HUB}/backup.json'    # {url, branch, at, units, cells, notes}: the state at the last sync; {allowed, skip}: files with keys
 BACKUP_META = 'skillctl.json'
 BACKUP_SKIP = {'.git', 'node_modules', '__pycache__', '.venv', '.DS_Store', 'Thumbs.db', '__MACOSX'}
 BACKUP_MAX_FILE = 50 * 1024 * 1024
@@ -2466,7 +2466,19 @@ BACKUP_README = """# skillctl 备份
 请保持这个仓库为私有，也不要在这里直接修改。恢复方法：在新电脑上装好 skillctl，打开「备份」页，填入这个仓库的地址。
 """
 SECRET_FILE = re.compile(r'(\.env(\.(?!example$|sample$|template$).+)?|.*\.(pem|key|p12|pfx)|id_(rsa|dsa|ecdsa|ed25519)|\.netrc|\.npmrc|credentials\.json)', re.I)
-SECRET_TEXT = re.compile(rb'gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{50}|sk-[\w-]{32}|AKIA[0-9A-Z]{16}|xox[abp]-[\w-]{20}|AIza[\w-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
+SECRET_KINDS = [(kind, re.compile(rx)) for kind, rx in (
+    ('GitHub 密钥', rb'gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{50}'),
+    ('OpenAI、Anthropic 一类的密钥', rb'\bsk-(?=[\w-]*\d)[\w-]{32,}'),
+    ('AWS 密钥', rb'\bAKIA[0-9A-Z]{16}\b'),
+    ('Slack 密钥', rb'\bxox[abeprs]-[\w-]{20,}'),
+    ('Google 密钥', rb'\bAIza[\w-]{35}'),
+    ('Stripe 密钥', rb'\b[rs]k_live_[A-Za-z0-9]{20,}'),
+    ('GitLab 密钥', rb'\bglpat-[\w-]{20,}'),
+    ('Hugging Face 密钥', rb'\bhf_[A-Za-z0-9]{30,}'),
+    ('npm 密钥', rb'\bnpm_[A-Za-z0-9]{36}'),
+    ('私钥', rb'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{0,300}?[A-Za-z0-9+/]{40}'))]
+# what documentation writes in the place of a real key
+SECRET_SAMPLE = re.compile(rb'x{4}|0{6}|123456|your|example|sample|placeholder|replace', re.I)
 GIT_URL = re.compile(r'(https?://[\w.-]+(:\d+)?/[^\s@]+|ssh://\w[^\s]*|\w[\w.-]*@[\w.-]+:[^\s-][^\s]*)')
 _BACKUP_LOCK = threading.RLock()
 
@@ -2531,8 +2543,31 @@ def _repo_visibility(url):
     return 'private' if re.search(r'could not read Username|Authentication failed|not found|error: 40[134]', r.stderr) else 'unknown'
 
 
-def _unit_files(root):
-    """({relative path: full path}, [[path, why it is left out]]) for one unit."""
+_SCANNED = {}   # digest of a file's content -> what was found in it
+
+
+def _secrets(data, allowed=(), digest=None):
+    """What looks like a key in a file: [{kind, line, shown, id}]. The key itself never leaves this function."""
+    digest = digest or hashlib.sha256(data).digest()
+    if digest not in _SCANNED:
+        _SCANNED[digest] = _scan_secrets(data)
+    return [x for x in _SCANNED[digest] if x['id'] not in allowed]
+
+
+def _scan_secrets(data):
+    found = []
+    for kind, rx in SECRET_KINDS:
+        for m in rx.finditer(data):
+            text = m.group()
+            if kind != '私钥' and (SECRET_SAMPLE.search(text) or len(set(text)) < 10):
+                continue
+            found.append({'kind': kind, 'line': data.count(b'\n', 0, m.start()) + 1, 'id': hashlib.sha256(text).hexdigest()[:16],
+                          'shown': '' if kind == '私钥' else text[:7].decode('ascii', 'replace') + '…'})
+    return sorted(found, key=lambda x: x['line'])
+
+
+def _unit_files(root, skip=()):
+    """({relative path: full path}, [[path, why it is left out]]) for one unit. `skip`: files the user keeps here."""
     files, skipped = {}, []
     for cur, dirs, names in os.walk(root):
         keep = []
@@ -2550,6 +2585,7 @@ def _unit_files(root):
             if n in BACKUP_SKIP:
                 continue
             why = ('是快捷方式' if _is_link(p) else '可能是密钥文件' if SECRET_FILE.fullmatch(n)
+                   else '你选了不上传' if rel in skip
                    else '超过 50 MB' if os.path.getsize(p) > BACKUP_MAX_FILE else None)
             if why:
                 skipped.append([rel, why])
@@ -2563,9 +2599,13 @@ def _read_bytes(p):
         return f.read()
 
 
-def _units(mine, vendor, packs=None):
-    """({'mine/x': 'sha:…' | 'vendor/x': 'git:<url>'}, skipped, files that look like they hold a key)."""
-    units, skipped, risky = {}, [], []
+def _skip_in(cfg, key):
+    return {p[len(key) + 1:] for p in cfg.get('skip') or [] if p.startswith(f'{key}/')}
+
+
+def _units(mine, vendor, packs=None, cfg=None, allowed=()):
+    """({'mine/x': 'sha:…' | 'vendor/x': 'git:<url>'}, skipped, {'mine/x': [files that seem to hold a key]})."""
+    units, skipped, risky = {}, [], {}
     for base, top in (('mine', mine), ('vendor', vendor)):
         for n in sorted(os.listdir(top)) if os.path.isdir(top) else []:
             root, key = f'{top}/{n}', f'{base}/{n}'
@@ -2580,14 +2620,16 @@ def _units(mine, vendor, packs=None):
                 if GIT_URL.fullmatch(url):
                     units[key] = f'git:{url}'
                     continue
-            files, left_out = _unit_files(root)
+            files, left_out = _unit_files(root, _skip_in(cfg or {}, key))
             skipped += [[f'{key}/{rel}', why] for rel, why in left_out]
             h = hashlib.sha256()
             for rel, p in sorted(files.items()):
                 data = _read_bytes(p)
-                h.update(rel.encode() + b'\0' + hashlib.sha256(data).digest())
-                if SECRET_TEXT.search(data):
-                    risky.append(f'{key}/{rel}')
+                digest = hashlib.sha256(data).digest()
+                h.update(rel.encode() + b'\0' + digest)
+                found = _secrets(data, allowed, digest)
+                if found:
+                    risky.setdefault(key, []).append({'path': f'{key}/{rel}', 'found': found})
             if files:
                 units[key] = f'sha:{h.hexdigest()}'
     for n, url in (packs or {}).items():
@@ -2636,8 +2678,9 @@ def _backup_rev():
 
 def _backup_plan(cfg):
     meta = _read_json_safe(f'{BACKUP}/{BACKUP_META}')
-    here, skipped, risky = _units(MINE, VENDOR)
-    there = _units(f'{BACKUP}/mine', f'{BACKUP}/vendor', meta.get('packs') or {})[0]
+    allowed = {x for d in (cfg, meta) for x in d.get('allowed') or [] if isinstance(x, str)}
+    here, skipped, risky = _units(MINE, VENDOR, cfg=cfg, allowed=allowed)
+    there, _, leaked = _units(f'{BACKUP}/mine', f'{BACKUP}/vendor', meta.get('packs') or {}, allowed=allowed)
     base = cfg.get('units') or {}
     up, down, conflicts = [], [], []
     for key in sorted(set(here) | set(there)):
@@ -2657,8 +2700,20 @@ def _backup_plan(cfg):
                     pass
             conflicts.append({'key': key, 'here': 'deleted' if l is None else 'changed',
                               'there': 'deleted' if r is None else 'changed', 'who': who})
+    # Nothing is sent that seems to hold a key. The whole skill waits: with one file missing it would be broken elsewhere.
+    held = [{'key': x['key'], 'files': risky[x['key']]} for x in up if x['key'] in risky]
+    up = [x for x in up if x['key'] not in risky]
+    for c in conflicts:
+        c['held'] = risky.get(c['key']) or []
     s, agents = load_state(), get_agents()
     mine_cells, base_cells = _cells(s), {tuple(c) for c in cfg.get('cells') or []}
+    # the switches of a skill that is not there yet wait with it
+    absent = set()
+    for x in held:
+        arrived = {os.path.basename(cur) for cur, _, names in os.walk(f'{BACKUP}/{x["key"]}') if 'SKILL.md' in names}
+        absent |= {n for n, v in catalog().items() if _is_under(v['path'], f'{STORE}/{x["key"]}')} - arrived
+    waiting = {c for c in mine_cells if c[1] in absent}
+    mine_cells, base_cells = mine_cells - waiting, base_cells - waiting
     remote_cells = {(a, n) for a, names in (meta.get('agents') or {}).items() if isinstance(names, list)
                     for n in names if isinstance(n, str)}
     merged = (remote_cells | (mine_cells - base_cells)) - (base_cells - mine_cells)
@@ -2671,20 +2726,18 @@ def _backup_plan(cfg):
             notes[n] = my_notes.get(n)
     notes = {n: t for n, t in notes.items() if t}
     differ = lambda x: sorted(n for n in set(notes) | set(x) if notes.get(n) != x.get(n))
-    uploading = {x['key'] for x in up} | {c['key'] for c in conflicts}
-    in_upload = lambda p: any(p == k or p.startswith(k + '/') for k in uploading)
     return {
         'rev': _backup_rev(), 'up': up, 'down': down, 'conflicts': conflicts,
         'switchUp': sorted([*label(c), c in merged] for c in merged ^ remote_cells),
         'switchDown': sorted([*label(c), c in merged] for c in merged ^ mine_cells if c[0] in agents),
-        'skipped': skipped, 'risky': [p for p in risky if in_upload(p)],
+        'skipped': skipped, 'held': held, 'leaked': [f for files in leaked.values() for f in files],
         'notesUp': differ(their_notes), 'notesDown': differ(my_notes),
-        'here': here, 'there': there, 'cells': merged, 'meta': meta, 'notes': notes,
+        'here': here, 'there': there, 'cells': merged, 'waiting': waiting, 'meta': meta, 'notes': notes, 'allowed': allowed,
     }
 
 
 def _public_plan(cfg, plan):
-    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown', 'skipped', 'risky')
+    keep = ('rev', 'up', 'down', 'conflicts', 'switchUp', 'switchDown', 'notesUp', 'notesDown', 'skipped', 'held', 'leaked')
     return {'connected': True, 'url': cfg['url'], 'at': cfg.get('at'), 'checkedAt': time.time(),
             **{k: plan[k] for k in keep}}
 
@@ -2750,9 +2803,38 @@ def backup_disconnect():
             _rmtree(BACKUP)
 
 
-def _write_unit(files, dst):
+def backup_secret(path, do):
+    """The user looked at a file that seems to hold a key: 'send' it all the same, 'skip' it for good, or 'ask' again."""
+    with _BACKUP_LOCK:
+        cfg = _backup_cfg()
+        if not cfg:
+            raise ValueError('还没有连接备份仓库')
+        with state_lock():
+            plan = _backup_plan(cfg)
+            waiting = {f['path']: f for x in plan['held'] for f in x['files']}
+            waiting.update({f['path']: f for c in plan['conflicts'] for f in c['held']})
+            skip = set(cfg.get('skip') or [])
+            if do == 'send':
+                files = [f for f in [waiting.get(path), *plan['leaked']] if f and f['path'] == path]
+                if not files:
+                    raise ValueError('这个文件刚刚变了，请重新看一眼')
+                cfg['allowed'] = sorted({*(cfg.get('allowed') or []), *(x['id'] for f in files for x in f['found'])})
+            elif do == 'skip' and path in waiting:
+                if path.endswith('/SKILL.md'):
+                    raise ValueError('SKILL.md 不能跳过，没有它，另一台电脑上的 skill 就用不了')
+                cfg['skip'] = sorted(skip | {path})
+            elif do == 'ask' and path in skip:
+                cfg['skip'] = sorted(skip - {path})
+            else:
+                raise ValueError('这个文件刚刚变了，请重新看一眼')
+            _save_json(BACKUP_CFG, cfg, 1)
+            return _public_plan(cfg, _backup_plan(cfg))
+
+
+def _write_unit(files, dst, skip=()):
     """Make dst hold exactly `files`. Things we never back up (.git, .env, links…) stay as they are."""
-    old = _unit_files(dst)[0] if os.path.isdir(dst) else {}
+    old = _unit_files(dst, skip)[0] if os.path.isdir(dst) else {}
+    files = {rel: src for rel, src in files.items() if rel not in skip}
     for rel in set(old) - set(files):
         os.remove(old[rel])
         parent = os.path.dirname(old[rel])
@@ -2776,7 +2858,7 @@ def _write_unit(files, dst):
         _retry_busy(os.replace, tmp, target)
 
 
-def _take_unit(key, value, log):
+def _take_unit(key, value, log, skip=()):
     """Bring one unit from the backup to this computer. Whatever it replaces goes to the trash."""
     base, name = key.split('/', 1)
     dst = f'{MINE if base == "mine" else VENDOR}/{name}'
@@ -2807,7 +2889,7 @@ def _take_unit(key, value, log):
     elif here:
         shutil.copytree(dst, _trash_slot(dst), symlinks=not IS_WIN,
                         ignore=shutil.ignore_patterns(*(BACKUP_SKIP - {'.git'})))
-    _write_unit(files, dst)
+    _write_unit(files, dst, skip)
     log.append(f'{key}：已{"更新" if here else "新增"}')
 
 
@@ -2826,6 +2908,9 @@ def backup_run(choices=None, rev=None, reviewed=False):
             open_questions = [c for c in plan['conflicts'] if choices.get(c['key']) not in ('here', 'there')]
             if open_questions or (rev is not None and rev != plan['rev']):
                 return {'done': False, 'plan': _public_plan(cfg, plan)}
+            blocked = [c['key'] for c in plan['conflicts'] if c['held'] and choices[c['key']] == 'here']
+            if blocked:
+                raise ValueError('、'.join(blocked) + ' 里好像有密钥，先处理好，再选用这台电脑的')
             gone = sum(x['what'] == 'delete' for x in plan['up'])
             if not reviewed and gone >= 3 and gone * 2 > len(plan['there']):   # e.g. the folder is not mounted
                 raise ValueError(f'本机少了 {gone} 个 skill，为免误删备份已停止。确认是你删除的，请到面板的「备份」页同步')
@@ -2845,7 +2930,7 @@ def backup_run(choices=None, rev=None, reviewed=False):
                     if os.path.isdir(f'{BACKUP}/{key}'):
                         _rmtree(f'{BACKUP}/{key}')
                 else:
-                    _write_unit(_unit_files(f'{MINE if base == "mine" else VENDOR}/{name}')[0], f'{BACKUP}/{key}')
+                    _write_unit(_unit_files(f'{MINE if base == "mine" else VENDOR}/{name}', _skip_in(cfg, key))[0], f'{BACKUP}/{key}')
             in_backup = {os.path.basename(cur) for cur, _, names in os.walk(f'{BACKUP}/vendor') if 'SKILL.md' in names}
             tracked, old_lock, cat = load_lock(), plan['meta'].get('lock') or {}, catalog()
             took = lambda n: n in cat and any(_is_under(cat[n]['path'], f'{STORE}/{k}') for k in down)
@@ -2855,7 +2940,8 @@ def backup_run(choices=None, rev=None, reviewed=False):
             for a, n in sorted(plan['cells']):
                 agents[a].append(n)
             _save_json(f'{BACKUP}/{BACKUP_META}', {'version': 1, 'agents': dict(agents), 'packs': dict(sorted(packs.items())),
-                                                   'lock': dict(sorted(lock.items())), 'notes': dict(sorted(plan['notes'].items()))}, 1)
+                                                   'lock': dict(sorted(lock.items())), 'notes': dict(sorted(plan['notes'].items())),
+                                                   'allowed': sorted(plan['allowed'])}, 1)
             with open(f'{BACKUP}/README.md', 'w', encoding='utf-8', newline='\n') as f:
                 f.write(BACKUP_README)
             _backup_git('add', '-A', '-f', '.')
@@ -2868,7 +2954,7 @@ def backup_run(choices=None, rev=None, reviewed=False):
             base_units = dict(merged)
             for key in down:
                 try:
-                    _take_unit(key, there.get(key), log)
+                    _take_unit(key, there.get(key), log, _skip_in(cfg, key))
                 except (ValueError, OSError) as e:   # e.g. a pack that cannot be downloaded now: retried next time
                     errors.append(f'{key}：{e}')
                     base_units.pop(key, None)
@@ -2878,10 +2964,10 @@ def backup_run(choices=None, rev=None, reviewed=False):
             _merge_lock({n: e for n, e in lock.items() if n in names and e != tracked.get(n) and (took(n) or n not in cat)})
             s = load_state()
             for a in get_agents():
-                s['agents'][a] = agents.get(a, [])
+                s['agents'][a] = agents.get(a, []) + [n for x, n in plan['waiting'] if x == a]
             s['notes'] = plan['notes']
             log += sync(s)
-            cfg.update(notes=plan['notes'], units=base_units, cells=sorted(map(list, _cells(load_state()))), at=time.strftime('%Y-%m-%d %H:%M:%S'))
+            cfg.update(notes=plan['notes'], units=base_units, cells=sorted(map(list, _cells(load_state()) - plan['waiting'])), at=time.strftime('%Y-%m-%d %H:%M:%S'))
             _save_json(BACKUP_CFG, cfg, 1)
             return {'done': True, 'log': log, 'errors': errors, 'sent': len(up), 'got': len(down) - len(errors),
                     'plan': _public_plan(cfg, _backup_plan(cfg))}
@@ -3974,6 +4060,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/backup/run':  # {choices: {unit: here|there}, rev}
                 res = backup_run(body.get('choices'), body.get('rev'), reviewed=True)
                 self.send(200, {**res, 'data': api_data()})
+            elif path == '/api/backup/secret':  # {path, do: send|skip|ask}
+                self.send(200, backup_secret(body.get('path'), body.get('do')))
             elif path == '/api/backup/disconnect':
                 backup_disconnect()
                 self.send(200, {'connected': False})
@@ -4149,8 +4237,16 @@ def main():
         if not r['done']:
             sys.exit('这些 skill 两台电脑都改过，请到面板的「备份」页选择保留哪一份：\n  '
                      + '\n  '.join(c['key'] for c in r['plan']['conflicts']))
-        print('\n'.join(r['log'] + [f'✗ {e}' for e in r['errors']]) or '两边已经一致')
-        sys.exit(1 if r['errors'] else 0)
+        where = lambda f: f'{f["path"]} 第 {f["found"][0]["line"]} 行，像{f["found"][0]["kind"]}'
+        held, leaked = r['plan']['held'], r['plan']['leaked']
+        done = r['log'] + [f'✗ {e}' for e in r['errors']]
+        print('\n'.join(done) or (f'已上传 {r["sent"]} 处改动' if r['sent'] else '没有新的改动' if held else '两边已经一致'))
+        if held:
+            print(f'\n有 {len(held)} 个 skill 里好像有密钥，先没上传。请到面板的「备份」页处理：\n  '
+                  + '\n  '.join(where(f) for x in held for f in x['files']))
+        if leaked:
+            print('\n这些像密钥的内容已经在备份仓库里了。如果是真的，请到对应的网站作废，再换一个新的：\n  ' + '\n  '.join(map(where, leaked)))
+        sys.exit(1 if r['errors'] or held else 0)
     elif cmd == 'doctor':
         issues = doctor()
         print('\n'.join(issues) if issues else '✓ 没有问题')
