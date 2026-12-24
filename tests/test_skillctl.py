@@ -1044,6 +1044,48 @@ class Backup(unittest.TestCase):
         self.assertEqual(self.call(self.a, 'backup_status()'), {'connected': False})
 
 
+@unittest.skipIf(WIN, 'only the Mac app starts it like this')
+class MacApp(Base):
+    def start(self, **env):
+        srv = subprocess.Popen([sys.executable, SCRIPT, 'ui', '--app'], env={**ENV, **env}, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8')
+        def stop():
+            srv.kill(); srv.wait(); srv.stdout.close(); srv.stdin.close()
+        self.addCleanup(stop)
+        line = srv.stdout.readline()
+        return srv, re.search(r'http://127\.0\.0\.1:\d+', line).group()
+
+    def test_runs_next_to_another_panel_and_stops_with_the_app(self):
+        first, a = self.start()
+        second, b = self.start()
+        self.assertNotEqual(a, b)
+        for srv, url in ((first, a), (second, b)):
+            self.assertIn('skillctl-token', urllib.request.urlopen(url).read().decode())
+            srv.stdin.close()
+            self.assertEqual(srv.wait(timeout=10), 0)
+
+    def test_finishes_what_it_is_doing_before_it_stops(self):
+        code = ("import os, sys, threading, time; sys.path.insert(0, sys.argv.pop()); import skillctl as sk\n"
+                "def work():\n    with sk._STATE_LOCK:\n        print('at it', flush=True); time.sleep(1.5); print('done', flush=True)\n"
+                "threading.Thread(target=work).start(); time.sleep(.3); sk._stop_with_app(0)")
+        r = subprocess.run([sys.executable, '-c', code, os.path.dirname(SCRIPT)], env=ENV, input='', capture_output=True, text=True, timeout=20)
+        self.assertEqual((r.returncode, r.stdout.split('\n')[:2]), (0, ['at it', 'done']))
+
+    def test_knows_what_the_shell_sets_up(self):
+        shell = TMP / 'my shell'
+        shell.write_text('#!/bin/sh\necho "Welcome!"\nexport HTTPS_PROXY=http://proxy.test:1 PATH="/my/tools:$PATH"\neval "$2"\n', encoding='utf-8')
+        shell.chmod(0o755)
+        code = f"import sys; sys.path.insert(0, {str(ROOT)!r}); import skillctl as sk; sk._shell_environment(); print(sk.os.environ.get('HTTPS_PROXY'), sk.os.environ['PATH'])"
+        run = lambda sh: subprocess.run([sys.executable, '-c', code], env={**{k: v for k, v in ENV.items() if k.upper() != 'HTTPS_PROXY'}, 'SHELL': str(sh)},
+                                        capture_output=True, text=True, check=True).stdout.split(' ', 1)
+        proxy, path = run(shell)
+        self.assertEqual((proxy, path.split(':')[0]), ('http://proxy.test:1', '/my/tools'))
+        self.assertIn('/opt/homebrew/bin', path)
+        proxy, path = run('/no/such/shell')
+        self.assertEqual(proxy, 'None')
+        self.assertIn('/opt/homebrew/bin', path)
+
+
 class WithPanel(Base):
     def start(self):
         self.srv = subprocess.Popen([sys.executable, SCRIPT, 'ui', '--no-open'], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
