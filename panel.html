@@ -103,7 +103,10 @@ svg { display: block; flex: none; }
 main { position: relative; overflow: auto; overscroll-behavior: contain; }
 .home { height: 100%; display: grid; grid-template-columns: 380px minmax(0, 1fr); }
 .list { overflow-y: auto; padding: 0 12px 20px 24px; scroll-padding-top: 34px; }
-.list h2 { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; height: 32px; background: var(--paper); font-size: 13px; font-weight: 600; color: var(--muted); }
+.list h2 { position: sticky; top: 0; z-index: 2; background: var(--paper); font-size: 13px; font-weight: 600; color: var(--muted); }
+.fold { display: flex; align-items: center; gap: 8px; min-width: 0; } .fold small { font-weight: 400; color: var(--muted); } .fold svg { flex: none; transition: transform .15s; } .fold[aria-expanded=false] svg { transform: rotate(-90deg); }
+.list .fold { width: 100%; height: 36px; padding: 0 12px 0 6px; border-radius: 10px; text-align: left; } .list button.fold:hover { background: var(--tint); color: var(--ink); } .fold em { flex: 1; min-width: 0; font-style: normal; font-weight: 500; text-align: right; color: var(--sky); }
+.fold-all { text-align: right; padding: 0 12px; } .fold-all button { font-size: 13px; min-height: 24px; }
 .li { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 12px; }
 .li:hover { background: var(--tint); }
 .li[aria-pressed=true] { background: var(--sky); color: #fff; }
@@ -141,7 +144,7 @@ main { position: relative; overflow: auto; overscroll-behavior: contain; }
 .tbl .nm { position: sticky; left: 0; z-index: 2; background: var(--card); text-align: left; } .tbl thead .nm { z-index: 4; background: var(--paper); font-size: 13px; color: var(--muted); padding-left: 14px; }
 .col { width: 80px; padding: 3px 1px 4px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; line-height: 15px; font-weight: 600; white-space: nowrap; } .col:hover { background: var(--tint); } .col[aria-pressed=true] { background: var(--sky); color: #fff; }
 .col i { display: flex; align-items: center; gap: 5px; font-style: normal; font-weight: 400; } .col .lg { width: 21px; height: 21px; } .col[aria-pressed=true] .lg { padding: 2px; border-radius: 6px; background: #fff; }
-.grp th { height: 32px; padding: 3px 0 0 6px; text-align: left; font-weight: 600; } .grp th > div { position: sticky; left: 6px; display: inline-flex; align-items: center; gap: 12px; } .grp button:first-child { display: flex; align-items: center; gap: 8px; } .grp small { font-weight: 400; color: var(--muted); } .grp svg { transition: transform .15s; } .grp [aria-expanded=false] svg { transform: rotate(-90deg); } .grp .linkish, .grp a { font-size: 13px; }
+.grp th { height: 32px; padding: 3px 0 0 6px; text-align: left; font-weight: 600; } .grp th > div { position: sticky; left: 6px; display: inline-flex; align-items: center; gap: 12px; } .grp .linkish, .grp a { font-size: 13px; }
 .rw td { height: 40px; padding: 0; background: var(--card); border-bottom: 1px solid var(--line); text-align: center; } .rw:hover td { background: #FAF9FF; } .rw.on td { background: #EFEDFF; }
 .rw .nm > div { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; } .rw .nm button { min-width: 0; flex: 1; } .rw .nm b { display: block; font-size: 14px; line-height: 18px; } .rw .nm small { display: block; font-size: 12.5px; line-height: 16px; color: var(--muted); } .rw .nm button:hover b { color: var(--sky); text-decoration: underline; text-underline-offset: 3px; }
 input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--sky); cursor: pointer; }
@@ -291,7 +294,7 @@ let mineView = view === 'all' || store.get('mineView') === 'all' ? 'all' : 'gard
 let cur = store.get('skill') || '';   // the skill shown in the garden
 let F = { src: 'all', ai: 'all' };   // what the lists show: one source; an AI id, or 'none' = used by nobody
 let order = store.get('order') === 'used' ? 'used' : 'name';   // how the lists are sorted
-let folded = new Set();            // groups folded in the table
+let folded = new Set((store.get('folded') || '').split('\n').filter(Boolean));   // ids of groups that show only their title, in the garden and in the table
 let sel = new Set();
 let pending = new Map();           // skill SEP agent -> target on/off; only for many at once, one switch works at once
 let pendingOpen = false;
@@ -699,6 +702,17 @@ function flowerNote(skill, a) {
   return pl ? ['插件里已经有', ''] : ['没用', ''];
 }
 const chevron = '<svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+/** While you search or look at one source, everything found is shown: then there is nothing to fold. */
+const canFold = () => !query() && F.src === 'all';
+const isShut = g => canFold() && folded.has(g.id);
+function setFolded(ids, shut) {
+  ids.forEach(id => (shut ? folded.add(id) : folded.delete(id)));
+  store.set('folded', [...folded].join('\n'));
+}
+const foldHtml = (g, more = '') => {
+  const text = `<span class="cut">${esc(groupTitle(g))}</span><small>${g.skills.length}</small>${more}`;
+  return canFold() ? `<button type="button" class="fold" data-fold="${esc(g.id)}" aria-expanded="${!isShut(g)}">${chevron}${text}</button>` : `<span class="fold">${text}</span>`;
+};
 function renderGarden() {
   if (!D.skills.length) {
     $('#main').innerHTML = `<div class="empty" style="padding-top:9vh">${bloom((flowerAgents()[0] || { id: 'claude' }).id, 120, PALS[0])}<b class="head" style="font-size:34px">还没有种子</b>skill 是教 AI 做事的说明书。从 GitHub 装一个，或者把散落的收进来，再选开给哪个 AI。<br>
@@ -711,7 +725,9 @@ function renderGarden() {
   if (found.length && !found.some(s => s.name === cur)) cur = (groups[0].skills[0]).name;
   if (!found.length) { $('#main').innerHTML = `<div class="page">${elseHtml()}<div class="empty"><b>${q ? '我的 skill 里没有' : '没有符合的'}</b>换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button></div></div>`; return; }
   const up = outdatedMap(), rm = removedMap(), s = skillOf(cur), old = !!$('.home');
-  const list = groups.map(g => `${g.id === 'q' ? '' : `<h2><span class="cut">${esc(groupTitle(g))}</span>${g.skills.length}</h2>`}${g.skills.map(x => `<button type="button" class="li" data-bulb="${esc(x.name)}" aria-pressed="${x.name === cur}" tabindex="${x.name === cur ? 0 : -1}"><span class="grow"><b class="cut" title="${esc(x.name)}">${lit(x.name)}</b><small class="cut">${about(x) ? lit(about(x)) : '没写说明'}</small></span>${rm[x.name] ? '<span class="pill rm">下架</span>' : up[x.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}${usersMarks(x.name, 4)}</button>`).join('')}`).join('');
+  const shown = groups.filter(g => !isShut(g)).flatMap(g => g.skills), stop = shown.some(x => x.name === cur) ? cur : (shown[0] || {}).name, none = groups.every(isShut);
+  const foldAll = canFold() && groups.length > 2 ? `<div class="fold-all"><button type="button" class="linkish" data-fold-all="${none ? 'open' : 'shut'}">${none ? '全部展开' : '全部收起'}</button></div>` : '';
+  const list = foldAll + groups.map(g => `<section>${g.id === 'q' ? '' : `<h2>${foldHtml(g, isShut(g) && g.skills.some(x => x.name === cur) ? `<em class="cut">正在看 ${esc(cur)}</em>` : '')}</h2>`}${isShut(g) ? '' : g.skills.map(x => `<button type="button" class="li" data-bulb="${esc(x.name)}" aria-pressed="${x.name === cur}" tabindex="${x.name === stop ? 0 : -1}"><span class="grow"><b class="cut" title="${esc(x.name)}">${lit(x.name)}</b><small class="cut">${about(x) ? lit(about(x)) : '没写说明'}</small></span>${rm[x.name] ? '<span class="pill rm">下架</span>' : up[x.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}${usersMarks(x.name, 4)}</button>`).join('')}</section>`).join('');
   $('#main').innerHTML = `<div class="home"><nav class="list" id="list" aria-label="skill">${elseHtml()}${list}</nav>
     <section class="detail" aria-label="${esc(cur)}"><div class="d-head"><div class="grow"><h1 class="${headName(s.name)}">${esc(s.name)}</h1>
         <p class="src">${esc(sourceText(s))}${s.repoUrl ? '，' + repoLinkHtml(s.repoUrl) : ''}${s.note ? '' : `<button type="button" class="linkish" data-note="${esc(cur)}" ${dis} title="用自己的话写一句，搜索时也能搜到">加备注</button>`}</p>${s.note ? `<button type="button" class="mynote" data-note="${esc(cur)}" ${dis} title="改备注"><b>${esc(s.note)}</b><small>改备注</small></button>` : ''}<button type="button" class="desc" data-desc title="点一下看全">${esc(s.desc || '还没有写说明，AI 不知道什么时候该用它')}</button></div>
@@ -811,12 +827,12 @@ function cellOf(name, a) {
 }
 const tableAgents = () => [...flowerAgents(), ...(hasShared() ? [agentById('shared')] : [])];
 function renderAll() {
-  const cols = tableAgents(), found = foundSkills(), q = query(), groups = buildGroups(found), up = outdatedMap(), rm = removedMap(), dis = busy ? 'disabled' : '', every = found.length > 0 && found.every(s => sel.has(s.name));
+  const cols = tableAgents(), found = foundSkills(), groups = buildGroups(found), up = outdatedMap(), rm = removedMap(), dis = busy ? 'disabled' : '', every = found.length > 0 && found.every(s => sel.has(s.name));
   $('#main').innerHTML = !found.length ? `<div class="page">${elseHtml()}</div><div class="empty"><b>${D.skills.length ? '没有找到' : '还没有 skill'}</b>${D.skills.length ? '换个词试试，或者<button type="button" class="linkish" data-clear>看全部</button>' : '点右上角“安装 skill”'}</div>` : `${elsewhere().length ? `<div class="page" style="padding-bottom:0">${elseHtml()}</div>` : ''}<table class="tbl" id="tbl" style="min-width:${(isNarrow() ? 190 : 300) + 84 * cols.length + 48}px"><colgroup><col>${cols.map(() => '<col style="width:84px">').join('')}</colgroup><thead><tr><th class="nm" scope="col"><span class="legend" aria-hidden="true"><span class="cell on">在用</span>${hasShared() ? '<span class="cell via">来自共用</span>' : ''}<span class="cell off">没用</span></span><label style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-all ${every ? 'checked' : ''} ${dis}>${sel.size ? `选了 ${sel.size} 个` : `全选这 ${found.length} 个`}</label></th>
     ${cols.map(a => `<th scope="col"><button type="button" class="col" ${a.id === 'shared' ? `disabled style="opacity:1" title="${esc(SHARED_NOTE)}"` : `data-only="${esc(a.id)}" aria-pressed="${F.ai === a.id}" title="只看 ${esc(agentShort(a))} 在用的"`}><i>${logoOf(a.id)}${D.skills.filter(s => (a.id === 'shared' ? isOn(s.name, 'shared') : knows(s.name, a.id))).length}</i><span>${esc(agentShort(a))}</span></button></th>`).join('')}</tr></thead>
     <tbody>${groups.map(g => {
-      const names = g.skills.map(s => s.name), shut = folded.has(g.id) && !q, news = g.isPack && names.find(n => up[n] || rm[n]), full = names.every(n => sel.has(n));
-      return `<tr class="grp"><th colspan="${cols.length + 1}" scope="colgroup"><div><button type="button" data-fold="${esc(g.id)}" aria-expanded="${!shut}">${chevron}${esc(groupTitle(g))} <small>${names.length}</small></button><button type="button" class="linkish" data-bed="${esc(g.id)}">${full ? '取消选择' : '整组选中'}</button>${news ? `<button type="button" class="linkish" data-sprout="${esc(news)}">有新版，看看</button>` : ''}${g.repoUrl ? repoLinkHtml(g.repoUrl) : ''}</div></th></tr>${shut ? '' : g.skills.map(s => `<tr class="rw ${sel.has(s.name) ? 'on' : ''}"><td class="nm"><div><input type="checkbox" data-pick="${esc(s.name)}" aria-label="选中 ${esc(s.name)}" ${sel.has(s.name) ? 'checked' : ''} ${dis}><button type="button" data-open="${esc(s.name)}" title="${esc(s.desc)}"><b class="cut">${lit(s.name)}</b><small class="cut">${about(s) ? lit(about(s)) : '没写说明'}</small></button>${rm[s.name] ? '<span class="pill rm">下架</span>' : up[s.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}</div></td>${cols.map(a => {
+      const names = g.skills.map(s => s.name), shut = isShut(g), news = g.isPack && names.find(n => up[n] || rm[n]), full = names.every(n => sel.has(n));
+      return `<tr class="grp"><th colspan="${cols.length + 1}" scope="colgroup"><div>${foldHtml(g)}<button type="button" class="linkish" data-bed="${esc(g.id)}">${full ? '取消选择' : '整组选中'}</button>${news ? `<button type="button" class="linkish" data-sprout="${esc(news)}">有新版，看看</button>` : ''}${g.repoUrl ? repoLinkHtml(g.repoUrl) : ''}</div></th></tr>${shut ? '' : g.skills.map(s => `<tr class="rw ${sel.has(s.name) ? 'on' : ''}"><td class="nm"><div><input type="checkbox" data-pick="${esc(s.name)}" aria-label="选中 ${esc(s.name)}" ${sel.has(s.name) ? 'checked' : ''} ${dis}><button type="button" data-open="${esc(s.name)}" title="${esc(s.desc)}"><b class="cut">${lit(s.name)}</b><small class="cut">${about(s) ? lit(about(s)) : '没写说明'}</small></button>${rm[s.name] ? '<span class="pill rm">下架</span>' : up[s.name] && !g.isPack ? '<span class="pill up">新版</span>' : ''}</div></td>${cols.map(a => {
         const [cls, tip, text] = cellOf(s.name, a), what = `${s.name} 在 ${agentShort(a)}：${tip}`;
         return `<td><button type="button" class="cell ${cls}" data-cell="${esc(s.name)}" data-agent="${esc(a.id)}" aria-pressed="${knows(s.name, a.id)}" aria-label="${esc(what)}" title="${esc(what)}" ${isBuiltin(s.name, a.id) ? 'disabled' : dis}>${text}</button></td>`;
       }).join('')}</tr>`).join('')}`;
@@ -2808,6 +2824,7 @@ function showSkill(name) {
   cur = name;
   store.set('skill', name);
   if (!foundSkills().some(s => s.name === name)) { F = { src: 'all', ai: 'all' }; $('#q').value = ''; }
+  if (skillOf(name)) setFolded([groupOf(skillOf(name)).id], false);
   setView('garden');
   const b = $('.li[aria-pressed=true]');
   if (b) b.scrollIntoView({ block: 'center' });
@@ -3055,7 +3072,14 @@ $('#shell').addEventListener('click', e => {
     else if (viaShared(name, id) && !isOn(name, id)) toast(`${nameOf(id)} 用的是“共用”里的那份。想关掉它，点最后一列的“共用”`);
     else flick(name, id);
   }
-  else if ((b = hit('fold'))) { const id = b.dataset.fold; if (folded.has(id)) folded.delete(id); else folded.add(id); render(); }
+  else if ((b = hit('fold'))) {
+    const id = b.dataset.fold;
+    setFolded([id], !folded.has(id));
+    render();
+    const now = view === 'garden' && $(`#list [data-fold="${CSS.escape(id)}"]`);
+    if (now) now.closest('section').scrollIntoView({ block: 'nearest' });   // its title was held at the top: stay with it
+  }
+  else if ((b = hit('fold-all'))) { setFolded(buildGroups(D.skills).map(g => g.id), b.dataset.foldAll === 'shut'); render(); }
   else if ((b = hit('all'))) { const names = foundSkills().map(s => s.name), full = names.every(n => sel.has(n)); names.forEach(n => (full ? sel.delete(n) : sel.add(n))); render(); }
   else if (hit('desc')) e.target.closest('[data-desc]').classList.toggle('open');
   else if (hit('ais')) openAis();
