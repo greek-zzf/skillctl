@@ -184,14 +184,6 @@ input[type=checkbox] { flex: none; width: 17px; height: 17px; margin: 0; accent-
 .dl.add { background: #E2F8ED; } .dl.del { background: #FFEAE4; } .dl.gap { color: #8A84A8; } .dl mark { background: #FFD33D; border-radius: 4px; padding: 0 3px; } .dn { padding: 4px 10px 8px; font-size: 13px; color: var(--muted); }
 .issue-compare { margin: 4px 0; font-size: 12.5px; } .issue-compare-row { display: flex; flex-wrap: wrap; gap: 2px 10px; } .issue-compare-lbl { font-weight: 600; } .issue-tag { font-weight: 600; color: var(--on); } .issue-tag.older { color: #A82710; }
 
-/* ---------------------------------------------------------------- backup */
-.bk { height: 100%; min-height: 430px; padding-top: 20px !important; display: grid; grid-template-columns: minmax(280px, 34%) minmax(0, 1fr); gap: 22px; padding: 4px 24px 18px; }
-.bk.off { grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); align-items: start; height: auto; } .bk.off .plot { height: 300px; } .bk.off .row, .bk.off .facts { max-width: 600px; } .bk.off .lede { max-width: 62ch; }
-.bk h1 { font-size: 34px; line-height: 1.2; } .bk .lede { margin-top: 8px; line-height: 1.7; } .bk ol, .bk .facts { margin-top: 16px; } .bk .facts li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
-.bk .plot { min-height: 0; background: var(--sky); } .bk .stage { position: absolute; left: 0; right: 0; bottom: 5%; width: 100%; height: 90%; overflow: visible; } .bk .stage text { font-family: var(--sans); font-weight: 600; }
-.row { display: flex; gap: 8px; }
-.sending .move.up { animation: up 1.3s ease-in infinite; } .sending .move.dn { animation: dn 1.3s ease-in infinite; } @keyframes up { to { transform: translate(180px, -70px); opacity: 0; } } @keyframes dn { to { transform: translate(-170px, 60px); opacity: 0; } }
-
 /* ---------------------------------------------------------------- dialogs */
 dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 24px; background: var(--card); color: var(--ink); overflow: hidden; } dialog[open] { display: flex; flex-direction: column; } dialog::backdrop { background: rgba(18, 11, 74, .56); } dialog.small { width: min(500px, calc(100vw - 40px)); }
 .install-backdrop { display: none; position: fixed; inset: 0; z-index: 20; place-items: center; padding: 16px; background: rgba(18, 11, 74, .56); } .install-backdrop.show { display: grid; }
@@ -218,8 +210,6 @@ dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px);
 .install-result-card { display: flex; flex-direction: column; gap: 4px; padding: 11px 14px; border-radius: 14px; background: var(--paper); } .install-done-icon { width: 40px; height: 40px; border-radius: 20px; background: var(--stem); display: grid; place-items: center; } .install-mono { font-family: var(--mono); font-size: .92em; }
 .install-body h3 { margin-top: 6px; font-size: 14.5px; font-weight: 600; } .pv-log summary { cursor: pointer; font-weight: 600; } .pv-log li { padding: 3px 0; }
 .vers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } .ver { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; background: var(--paper); } .ver .btn { margin-top: auto; } .ver p { color: var(--muted); font-size: 13px; } .install-body .ver h3 { margin: 0; }
-.choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--line); } .choice b { display: block; font-size: 15px; overflow-wrap: anywhere; } .choice small { color: var(--muted); }
-.lines li { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .ais { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; } .ais button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 600; } .ais .lg { width: 24px; height: 24px; } .ais small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); } .ais button[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--leaf); background: #E2F8ED; } .ais button[aria-checked=false] .lg { filter: grayscale(1); opacity: .6; }
 
 /* in the empty part of the header, where it hides nothing */
@@ -235,7 +225,7 @@ dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px);
   #toast { right: 16px; left: 16px; top: auto; bottom: 16px; margin: auto; width: fit-content; }
   .top { height: auto; flex-wrap: wrap; padding: 8px 12px; } .tabs { order: 5; width: 100%; overflow-x: auto; } .top .grow { flex: 1; } .tools { flex-wrap: wrap; padding: 10px 12px 6px; } .find { width: 100%; } #filters { overflow-x: auto; padding: 3px; margin: -3px; } .legend { display: none; }
   .home { display: block; height: auto; } .list { padding: 0 8px 12px 12px; max-height: 42vh; border-bottom: 1.5px solid var(--line); } .detail { padding: 14px 12px 96px; } .plot { min-height: 400px; } .u-body { display: block; } .u-diff { margin-top: 12px; } .scroller { max-height: 60vh; }
-  .page { padding: 0 12px 30px; } .p-head { display: block; } .r { flex-wrap: wrap; gap: 8px 12px; } .r .c1 { flex-basis: 100%; } .r .acts { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-start; } .sel { flex: 1 1 0; width: auto; min-width: 0; } .bk { display: block; height: auto; padding: 4px 12px 16px; } .bk .plot { height: 60vw; margin-top: 16px; } .bar { flex-wrap: wrap; padding: 10px 12px; } .bar .msg { flex-basis: 100%; } .tbl { padding: 0 12px 110px; }
+  .page { padding: 0 12px 30px; } .p-head { display: block; } .r { flex-wrap: wrap; gap: 8px 12px; } .r .c1 { flex-basis: 100%; } .r .acts { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-start; } .sel { flex: 1 1 0; width: auto; min-width: 0; } .bar { flex-wrap: wrap; padding: 10px 12px; } .bar .msg { flex-basis: 100%; } .tbl { padding: 0 12px 110px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; } .sway { animation: none !important; } }
 </style>
@@ -275,8 +265,8 @@ dialog { width: min(920px, calc(100vw - 40px)); max-height: calc(100dvh - 32px);
 const SVG_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 /* ---------------------------------------------------------------- state */
 const SEP = '\u0001';
-// four tabs in plain words; the views inside a tab are one switch next to the search box
-const TABS = [['mine', '我的 skill', ['garden', 'all']], ['todo', '待处理', ['seeds', 'sprouts', 'weeds']], ['backup', '同步', ['backup']], ['leaves', '回收站', ['leaves']]];
+// three tabs in plain words; the views inside a tab are one switch next to the search box
+const TABS = [['mine', '我的 skill', ['garden', 'all']], ['todo', '待处理', ['seeds', 'sprouts', 'weeds']], ['leaves', '回收站', ['leaves']]];
 const SUBS = { garden: '花园', all: '表格', seeds: '没收进来', sprouts: '有新版', weeds: '有问题' };
 const VIEWS = TABS.flatMap(t => t[2]);
 const tabOf = v => TABS.find(t => t[2].includes(v));
@@ -580,7 +570,7 @@ function lit(text) {
   return i < 0 ? esc(text) : `${esc(text.slice(0, i))}<mark>${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`;
 }
 const groupTitle = g => g.origin === 'mine' && !g.isPack ? '自己写的' : g.isPack ? g.title : '网上零散找来的';
-const HINTS = { garden: () => `在 ${D.skills.length} 个 skill 里找`, all: () => `在 ${D.skills.length} 个 skill 里找`, seeds: () => '在散落的里找', sprouts: () => '在有新版的里找', weeds: () => '在问题里找', backup: () => `在 ${D.skills.length} 个 skill 里找`, leaves: () => TR && TR.length ? `在 ${TR.length} 份里找` : '在回收站里找' };
+const HINTS = { garden: () => `在 ${D.skills.length} 个 skill 里找`, all: () => `在 ${D.skills.length} 个 skill 里找`, seeds: () => '在散落的里找', sprouts: () => '在有新版的里找', weeds: () => '在问题里找', leaves: () => TR && TR.length ? `在 ${TR.length} 份里找` : '在回收站里找' };
 function renderFilters() {
   $('#q').placeholder = HINTS[view]();
   const el = $('#filters');
@@ -601,10 +591,10 @@ function renderFilters() {
 /** How many things wait in each part of “待处理”. */
 const viewCounts = () => ({ seeds: seedCount(), sprouts: updateGroups().filter(g => !g.error).length, weeds: new Set(weedIssues().map(weedKey)).size });
 function renderTabs() {
-  const b = backupCount(), c = viewCounts(), todo = c.seeds + c.sprouts + c.weeds;
+  const c = viewCounts(), todo = c.seeds + c.sprouts + c.weeds;
   const n = {
     mine: [D.skills.length, 'calm'], todo: [todo, '', [c.seeds && `${c.seeds} 个没收进来`, c.sprouts && `${c.sprouts} 个有新版`, c.weeds && `${c.weeds} 个有问题`].filter(Boolean).join('，')],
-    backup: [b.n, b.hot ? '' : 'calm', BK && BK.connected && BK.held.length ? '有 skill 里好像有密钥，先没上传' : b.hot ? '其他电脑有新改动' : '有改动还没同步'], leaves: [TR ? TR.length : 0, 'calm'],
+    leaves: [TR ? TR.length : 0, 'calm'],
   };
   // a tab opens where there is something to see
   const to = { mine: mineView, todo: TABS[1][2].find(v => c[v]) || 'seeds' };
@@ -1211,7 +1201,7 @@ function issueActionsHtml(it, idx, sameNameCounts) {
       }
       break;
     case 'builtin':
-      if (!it.known) out.push(btn('unmark_builtin', '不是自带的'));
+      if (!it.known || it.overrideable) out.push(btn('unmark_builtin', '不是自带的'));
       break;
     case 'external':
       if (it.inCatalog) {
@@ -1585,14 +1575,16 @@ function weedText(it) {
     case 'conflict': return ['有两份同名的，AI 只会读到其中一份', '留一份，另一份放进回收站'];
     case 'no_desc': return ['没有写说明，AI 不知道什么时候该用它', '补一句话就行'];
     case 'staging': return it.hasSkillMd ? ['刚装进来，还没收好', '收进来以后，原处会留一条快捷方式'] : ['共用文件夹里的这一份没有 SKILL.md，AI 用不了它', ''];
-    case 'builtin': return [it.known ? '工具自带的，skillctl 自动认出来了' : '你说过它是工具自带的', ''];
+    case 'builtin':
+      if (it.reason === 'plugin') return [it.plugin ? `来自插件 ${it.plugin}，skillctl 不去动它` : '指向插件或扩展目录，skillctl 不去动它', ''];
+      return [it.known ? '工具自带的，skillctl 自动认出来了' : '你说过它是工具自带的', ''];
     default: return [it.message || '', it.hint || ''];
   }
 }
 let weedFilter = 'all';
 let shownIssues = [];             // one entry per problem: the same thing in several AIs is one row
 let weedOpen = '';
-const weedKey = it => [it.kind, it.name || it.key, it.inCatalog, it.sameAsCatalog, it.hasSkillMd, it.known].join('|');
+const weedKey = it => [it.kind, it.name || it.key, it.inCatalog, it.sameAsCatalog, it.hasSkillMd, it.known, it.reason, it.plugin].join('|');
 function weedLists() {
   const r = doctorData || {};
   return { all: weedIssues(), ignored: r.ignoredItems || [], builtin: r.builtinItems || [] };
@@ -1665,30 +1657,8 @@ async function bulkFix(what) {
   if (await ask(q)) runDoctorFix(payload, title);
 }
 
-/* ---------------------------------------------------------------- 同步: the greenhouse is your private repository */
-let BK = null;            // backup status from the server
-let bkError = '';
-let bkLeft = [];          // what the last sync could not do: ['vendor/x：why']
-let bkUrl = '';
-let bkChoice = {};
-let bkLoading = false;
-let bkSending = false;
+/* ---------------------------------------------------------------- 落叶: the trash */
 let TR = null;            // trash items
-async function loadBackup(fetchRemote) {
-  if (bkLoading || busy || (fetchRemote && BK && (!BK.connected || (view !== 'backup' && Date.now() / 1000 - (BK.fetchedAt || 0) < 600)))) return;
-  bkLoading = true;
-  try {
-    const old = BK && BK.fetchedAt;
-    BK = await postJson('/api/backup/status', { fetch: fetchRemote });
-    BK.fetchedAt = fetchRemote ? BK.checkedAt : old;
-    bkError = '';
-  } catch (e) {
-    if (fetchRemote) bkError = e instanceof TypeError ? '连不上 skillctl 服务' : e.message;
-  } finally {
-    bkLoading = false;
-  }
-  if (D && !D.takeover && !busy) { if (view === 'backup') render(); else renderTabs(); }
-}
 async function loadTrash() {
   try {
     const res = await api('/api/trash');
@@ -1696,158 +1666,6 @@ async function loadTrash() {
   } catch { /* the page already says when the server is gone */ }
   if (D && !D.takeover && !busy) { if (view === 'leaves' ) render(); else renderTabs(); }
 }
-function backupCount() {
-  if (!BK || !BK.connected) return { n: 0 };
-  const theirs = BK.down.length + BK.conflicts.length + BK.switchDown.length + BK.notesDown.length;
-  const ours = BK.up.length + BK.switchUp.length + BK.notesUp.length + BK.held.length;
-  return { n: theirs || ours, hot: !!theirs || !!BK.held.length };
-}
-/** What is synced: a skill, a whole repository, or ('vendor/set/.') what else lies in a set. */
-const bkName = key => key.endsWith('/.') ? `${key.split('/').slice(-2)[0]} 里的其他文件` : key.split('/').pop();
-const bkWhat = x => x.version && x.what === 'change' ? ['换版本', WHAT.change[1], WHAT.change[2]] : WHAT[x.what];
-/** Two versions of a repository in words: by day, or by commit when that does not tell them apart. */
-const bkVersions = ({ here, there }) => { const i = here[1] && there[1] && here[1] !== there[1] ? 1 : 0; return { here: here[i] || '没记版本', there: there[i] || '没记版本' }; };
-const WHAT = { add: ['新的', '#8BE8C4', 'up'], change: ['改过', '#FFD33D', 'mine'], delete: ['删掉了', '#FFB3A1', 'rm'] };
-function renderBackup() {
-  const on = BK && BK.connected, dis = busy ? 'disabled' : '', inHouse = D.skills.slice(0, 40), kinds = flowerAgents().map(a => a.id), kind = i => kinds[i % Math.max(1, kinds.length)] || 'claude';
-  const put = (x, y, s, name, i, base) => `<path d="M${x} ${y}V${base}" stroke="#3FD08F" stroke-width="7" stroke-linecap="round"/><g transform="translate(${x} ${y}) scale(${s})" style="${colours(palOf(name))}"><use href="#${symId(kind(i))}"/></g>`;
-  const mover = (x, cls) => (u, i, at) => { const [px, py] = at; const [w, ink] = bkWhat(u), nm = bkName(u.key), t = nm.length > 15 ? nm.slice(0, 14) + '…' : nm, wd = Math.max(w.length * 17, t.length * 10.4) + 26;
-    return `<g class="move ${cls}"><g transform="translate(${px} ${py})"><g transform="scale(.3)" style="${colours(u.what === 'delete' ? DRY : palOf(nm))}"><use href="#${symId(kind(i))}"/></g><rect x="${-wd / 2}" y="38" width="${wd}" height="54" rx="15" fill="#120B4A"/><text text-anchor="middle" y="60" font-size="18" fill="#FFF3E2">${esc(t)}</text><text text-anchor="middle" y="82" font-size="16" fill="${ink}">${w}</text></g></g>`; };
-  let art = '';
-  const mac = inHouse.slice(0, 3), shelf = inHouse.slice(3, 11).length ? inHouse.slice(3, 11) : mac;
-  const laptop = (x, y, w, line, label) => `<path d="M${x} ${y}H${x + w}q10 0 10 12V${y + 138}H${x - 10}V${y + 12}q0 -12 10 -12Z" fill="#120B4A" stroke="${line}" stroke-width="8"/><path d="M${x - 46} ${y + 138}H${x + w + 46}L${x + w + 28} ${y + 158}H${x - 28}Z" fill="${line}"/><text x="${x + w / 2}" y="${y + 184}" text-anchor="middle" font-size="22" fill="#120B4A">${label}</text>`;
-  art += laptop(128, 372, 200, '#FFF3E2', '这台电脑') + mac.map((s, i) => put(168 + i * 60, 446 - (i === 1 ? 30 : 0), i === 1 ? 0.36 : 0.3, s.name, i, 506)).join('');
-  art += `<path d="M684 506V246C684 106 776 12 880 12S1076 106 1076 246V506Z" fill="${on ? 'rgba(255,243,226,.15)' : 'none'}" stroke="#FFF3E2" stroke-width="9" ${on ? '' : 'stroke-dasharray="20 18"'}/>`;
-  if (on) {
-    const { up, down, conflicts, switchUp, switchDown } = BK, more = (n, k, x, y) => n ? `<g transform="translate(${x} ${y})"><rect x="-86" y="-17" width="172" height="34" rx="17" fill="#120B4A"/><text text-anchor="middle" y="6" font-size="18" fill="#FFF3E2">${k} ${n} 处</text></g>` : '';
-    const cf = conflicts[0], chosen = conflicts.length && conflicts.every(c => bkChoice[c.key]);
-    art += laptop(1200, 390, 170, '#C9C6FF', '其他电脑') + put(1244, 456, 0.27, 'office', 1, 524) + put(1326, 446, 0.31, 'work', 4, 524);
-    art += `<path d="M366 306C420 206 560 136 690 206" fill="none" stroke="#FFD33D" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16"/><path d="M690 446C600 366 480 366 380 456" fill="none" stroke="#8BE8C4" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16"/><path d="M1078 366C1130 306 1190 306 1236 362" fill="none" stroke="#8BE8C4" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 16"/>`;
-    art += `<path d="M880 16V246M782 58C772 116 770 186 770 246M978 58C988 116 990 186 990 246M684 372H1076" fill="none" stroke="#FFF3E2" stroke-width="5" opacity=".7"/><path d="M700 372H1060M700 246H1060" stroke="#FF6647" stroke-width="12" stroke-linecap="round"/>`;
-    art += shelf.map((s, i) => put(735 + (i % 4) * 97, i < 4 ? 178 - (i % 2) * 22 : 312 - (i % 2) * 6, i < 4 ? 0.38 : 0.34, s.name, i + 1, i < 4 ? 242 : 368)).join('') + '<path d="M664 502H1096V524H664Z" fill="#FFF3E2"/>';
-    const pts = [[404, 246], [584, 156]], dn = [[600, 372], [432, 398]];
-    art += up.slice(0, 2).map((u, i) => mover(0, 'up')(u, i, pts[up.length === 1 ? 1 : i])).join('') + down.slice(0, 2).map((u, i) => mover(0, 'dn')(u, i, dn[i])).join('');
-    art += more(Math.max(0, up.length - 2) + switchUp.length, up.length > 2 ? '另外' : '开关', 580, 88) + more(Math.max(0, down.length - 2) + switchDown.length, down.length > 2 ? '另外' : '开关', 540, 510);
-    if (cf) {
-      const id = symId(kind(0)), half = (p, clip) => `<g clip-path="url(#${clip})" style="${colours(p)}"><use href="#${id}"/></g>`;
-      art += `<g data-bk="choose" style="cursor:pointer"><g transform="translate(880 440) scale(.6)">${chosen ? `<g style="${colours(PALS[3])}"><use href="#${id}"/></g>` : `${half(PALS[3], 'hl')}${half(PALS[4], 'hr')}<path d="M0 -104V104" stroke="#1C1AB4" stroke-width="16"/>`}</g><rect x="760" y="492" width="240" height="38" rx="19" fill="${chosen ? '#8BE8C4' : '#FFD33D'}"/><text x="880" y="517.5" text-anchor="middle" font-size="18.5" fill="#120B4A">${chosen ? '选好了' : conflicts.length > 1 ? `${conflicts.length} 个两边都改过` : '有 1 个两边都改过'}</text></g>`;
-    }
-  }
-  const box = t => `<div class="alert rm" style="margin-top:14px">${esc(t)}</div>`, left = on ? bkLeft.filter(t => !BK.edited.some(x => t.startsWith(`${x.key}：`))) : [];
-  const err = (bkError ? box(bkError) : '') + (left.length ? box(`有 ${left.length} 项没完成，下次同步会再试：${left.join('；')}`) : '');
-  const keys = !on ? '' : (BK.held.length ? `<div class="alert rm" style="margin-top:14px"><b>${BK.held.length} 个 skill 里好像有密钥，先没上传</b><br>${esc(BK.held.map(x => bkName(x.key)).slice(0, 5).join('、'))}${BK.held.length > 5 ? ' 等' : ''}。其他的照常同步。<br><button type="button" class="btn btn-sm" style="margin-top:8px" data-bk="list">看一眼，决定怎么办</button></div>` : '')
-    + (BK.leaked.length ? `<div class="alert rm" style="margin-top:14px"><b>同步仓库里已经有 ${BK.leaked.length} 个文件像是带着密钥</b><br>如果是真的，请到对应的网站把它作废，再换一个新的。只删文件不够，仓库的历史里还留着。<br><button type="button" class="btn btn-sm" style="margin-top:8px" data-bk="list">看是哪些</button></div>` : '');
-  const names = x => Object.keys(x.skills).map(d => d.split('/').pop() || bkName(x.key)), few = list => esc(list.slice(0, 4).join('、')) + (list.length > 4 ? ` 等 ${list.length} 个` : '');
-  const editBox = x => {
-    const own = names(x), title = own.length || x.other.length ? `你直接改过 ${esc(bkName(x.key))} 里的 ${few(own.length ? own : x.other)}` : `${esc(bkName(x.key))} 里有你自己的 ${x.commits} 次提交，还没推送`;
-    const why = x.commits ? '推送到那个仓库之后，才能同步到其他电脑。' : `这是别人的仓库，只同步网址和版本，你改的留在这台电脑上，到不了另一台。${own.length ? '' : '以后换版本时，你改的这份会放进回收站。'}`;
-    const stuck = (own.length || x.commits) && BK.down.some(d => d.key === x.key) ? '<b>另一台已经换了版本，先处理好这里，这台才能跟上。</b>' : '';
-    return `<div class="alert" style="margin-top:14px"><b>${title}</b><br>${why}${stuck}${own.length && !x.commits ? `<br><button type="button" class="btn btn-sm" style="margin-top:8px" data-bk-keep="${esc(x.key)}" ${dis}>留一份自己改</button>` : ''}</div>`;
-  };
-  const edits = on ? BK.edited.map(editBox).join('') : '';
-  const loose = on && seedCount() ? `<div class="alert" style="margin-top:14px"><b>还有 ${seedCount()} 个 skill 没收进来，不会同步</b><br><button type="button" class="btn btn-sm" style="margin-top:8px" data-view="seeds">去收进来</button></div>` : '';
-  $('#main').innerHTML = `<div class="bk ${on ? '' : 'off'}"><div style="overflow-y:auto;padding-right:6px">${on ? `<h1 class="head">几台电脑，同一座花园</h1><p class="lede">这台的改动先送到你的私人 GitHub 仓库。到另一台电脑上也点一下“同步”，两边就一样了。</p>
-        <p style="margin-top:4px;overflow-wrap:anywhere">${/^https:/.test(BK.url) ? repoLinkHtml(BK.url) : esc(BK.url)}</p>${err}${keys}${edits}${loose}`
-      : `<h1 class="head">几台电脑，同一座花园</h1><p class="lede">让几台电脑上的 skill 和每个 AI 的开关保持一样，中间用你的一个私人 GitHub 仓库来传。只有一台电脑，就不用管这一页。</p>
-        <ol><li>第一步，在 GitHub <a href="https://github.com/new?name=my-skills&visibility=private" target="_blank" rel="noopener noreferrer">新建一个私人仓库</a>，里面什么都不用放</li><li style="margin-top:6px"><label for="bkUrl">第二步，把网址贴到这里</label></li></ol>
-        <div class="row" style="margin-top:8px"><input id="bkUrl" class="field" value="${esc(bkUrl)}" placeholder="github.com/你的用户名/my-skills" autocomplete="off" ${dis}><button type="button" class="btn btn-brand" style="height:42px" data-bk="connect" ${dis}>连接</button></div>${err}`}
-      <ul class="facts"><li>你点“同步”才会动，动之前能先看清单</li><li>网上来的整套仓库，几台电脑用同一个版本</li><li>只进你自己的私人仓库，公开的会被拒绝</li><li>密码和钥匙文件不会上传，内容里像有密钥的会先停下来问你</li><li>一台上删掉的，另一台也会放进回收站</li></ul></div>
-    <div class="plot">${land()}<svg class="stage ${bkSending ? 'sending' : ''}" viewBox="60 0 1360 580" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><clipPath id="hl"><rect x="-140" y="-140" width="140" height="280"/></clipPath><clipPath id="hr"><rect y="-140" width="140" height="280"/></clipPath></defs>${art}</svg></div></div>`;
-}
-function openBackupList() {
-  openSheet(() => {
-    const due = bkDue(), { up, down, conflicts, switchUp, switchDown, notesUp, notesDown, skipped, held, leaked } = BK, nt = n => `<li><span class="pill">备注</span><span>${esc(n)}</span></li>`, unit = x => `<li><span class="pill ${bkWhat(x)[2]}">${bkWhat(x)[0]}</span><span>${esc(x.key.endsWith('/.') ? bkName(x.key) : x.key)}${x.version && x.what === 'change' ? `<br><small style="color:var(--muted)">${esc((v => up.includes(x) ? `从 ${v.there} 换到 ${v.here}` : `从 ${v.here} 换到 ${v.there}`)(bkVersions(x.version)))}</small>` : ''}</span></li>`, sw = ([ai, skill, on]) => `<li><span class="pill ${on ? 'up' : 'rm'}">${on ? '开' : '关'}</span><span>${esc(skill)} 在 ${esc(shortAgentLabel(ai))}</span></li>`;
-    const part = (title, html) => html ? `<div><h3>${title}</h3><ul class="lines">${html}</ul></div>` : '';
-    const what = f => `${f.path.slice(f.key.replace(/\/\.$/, '').length + 1)}，${f.found.slice(0, 3).map(x => `第 ${x.line} 行像 ${x.kind}${x.shown ? `（${x.shown}）` : ''}`).join('，')}${f.found.length > 3 ? ` 等 ${f.found.length} 处` : ''}`;
-    const keyRow = (f, sent) => `<div class="choice"><span class="grow"><b>${esc(bkName(f.key))}</b><small style="overflow-wrap:anywhere">${esc(what(f))}</small></span><span class="acts" style="max-width:none">${sent ? '' : `<button type="button" class="btn btn-sm" data-key-open="${esc(f.path)}">打开文件夹</button>${f.path.endsWith('/SKILL.md') ? '' : `<button type="button" class="btn btn-sm" data-key="${esc(f.path)}" data-do="skip">这个文件不上传</button>`}`}<button type="button" class="btn btn-sm" data-key="${esc(f.path)}" data-do="send">不是密钥</button></span></div>`;
-    const waiting = conflicts.filter(c => !bkChoice[c.key]).length, did = { changed: '改过', deleted: '已经删掉' };
-    return {
-      title: conflicts.length ? '先选好用哪一份' : due ? '这次会同步什么' : '先看一眼像密钥的', sub: !due ? '你决定之前，它们不会上传' : conflicts.length ? '两台电脑都动过它。没选中的那份会进它自己电脑的回收站，不会消失' : '点“同步”才会动',
-      body: `${held.length ? `<div><h3>好像有密钥，先没上传</h3><p style="color:var(--muted)">从文件里删掉密钥，再点“查一遍”，就会照常同步。不是密钥的，点“不是密钥”。</p>${held.flatMap(x => x.files).map(f => keyRow(f)).join('')}</div>` : ''}
-        ${conflicts.some(c => c.held.length) ? `<div><h3>两台都改过，这台的里面好像有密钥</h3>${conflicts.flatMap(c => c.held).map(f => keyRow(f)).join('')}</div>` : ''}
-        ${leaked.length ? `<div><h3>已经在同步仓库里的</h3><p style="color:var(--muted)">先到对应的网站作废，换一个新的。再从文件里删掉旧的，同步一次。</p>${leaked.map(f => keyRow(f, true)).join('')}</div>` : ''}
-        ${conflicts.map(c => `<div class="choice"><span class="grow"><b>${esc(bkName(c.key))}</b><small>${c.version ? esc((v => `这台用 ${v.here} 的版本，另一台用 ${v.there} 的`)(bkVersions(c.version))) : `这台${did[c.here]}，另一台${did[c.there]}${c.who ? `（${esc(c.who)}）` : ''}`}</small></span><span class="seg" role="group" aria-label="${esc(c.key)} 用哪一份">${[['here', '用这台的'], ['there', '用另一台的']].map(([v, l]) => `<button type="button" data-bk-pick="${esc(c.key)}" data-side="${v}" aria-pressed="${bkChoice[c.key] === v}" ${v === 'here' && c.held.length ? 'disabled title="里面好像有密钥，先处理好"' : ''}>${l}</button>`).join('')}</span></div>`).join('')}
-        ${part('要上传的：这台电脑的改动', up.map(unit).join('') + switchUp.map(sw).join('') + notesUp.map(nt).join(''))}${part('要下载的：其他电脑的改动', down.map(unit).join('') + switchDown.map(sw).join('') + notesDown.map(nt).join(''))}
-        ${part(`${skipped.length} 个文件不会上传`, skipped.map(([p, why]) => `<li><span>${esc(p)}</span><span style="color:var(--muted)">${esc(why)}</span>${why === '你选了不上传' ? `<button type="button" class="linkish" data-key="${esc(p)}" data-do="ask">改回来</button>` : ''}</li>`).join(''))}`,
-      foot: `<div class="install-foot-actions"><button type="button" class="btn" data-sheet-close>${waiting ? '先放着' : '好了'}</button>${due ? `<button type="button" class="btn btn-brand" data-bk="run" ${waiting ? 'disabled' : ''}>${waiting ? `还有 ${waiting} 个没选` : '同步'}</button>` : ''}</div>`,
-    };
-  }, e => {
-    const p = e.target.closest('[data-bk-pick]'), k = e.target.closest('[data-key]'), o = e.target.closest('[data-key-open]');
-    if (o) { reveal(`~/skill-sources/${o.dataset.keyOpen}`); return; }
-    if (k) { judgeKey(k.dataset.key, k.dataset.do); return; }
-    if (p) { bkChoice[p.dataset.bkPick] = p.dataset.side; render(); drawSheet(); } else if (e.target.closest('[data-bk="run"]')) { closeSheet(); runBackup(); }
-  });
-}
-/** Your word on a file that seems to hold a key. The page never gets to see the key, only its first letters. */
-async function judgeKey(path, what) {
-  if (busy) return;
-  try { const r = await postJson('/api/backup/secret', { path, do: what }); BK = { ...r, fetchedAt: r.checkedAt }; said = ''; } catch (e) { toast('没记下：' + e.message); return; }
-  render();
-  if (!BK.held.length && !BK.leaked.length && !bkDue() && !BK.skipped.length) closeSheet(); else drawSheet();
-}
-/** How much a sync would do now. */
-const bkDue = () => BK.up.length + BK.down.length + BK.conflicts.length + BK.switchUp.length + BK.switchDown.length + BK.notesUp.length + BK.notesDown.length;
-PAGES.backup = {
-  render: renderBackup,
-  bar(dis) {
-    if (!BK) return '';
-    if (!BK.connected) return said ? `<p class="msg" aria-live="polite">${esc(said)}</p>` : '';
-    const { up, down, conflicts, switchUp, switchDown, notesUp, notesDown } = BK, waiting = conflicts.filter(c => !bkChoice[c.key]).length, here = conflicts.filter(c => bkChoice[c.key] === 'here').length;
-    const a = up.length + switchUp.length + notesUp.length + here, b = down.length + switchDown.length + notesDown.length + conflicts.length - waiting - here, same = !(a + b + waiting);
-    const parts = [a && `上传 ${a} 处`, b && `下载 ${b} 处`].filter(Boolean).join('，');
-    return `<p class="msg grow" aria-live="polite">${esc(said || (waiting ? `有 ${waiting} 个两边都动过，先选好用哪一份` : same ? (BK.held.length ? `其他的都一样了，有 ${BK.held.length} 个先没上传` : '都收好了，两边一样') : parts + (BK.held.length ? `，另有 ${BK.held.length} 个先不传` : '')))}<small>${BK.at ? `上次同步 ${esc(BK.at)}` : '还没同步过'}</small></p>
-      <button type="button" class="btn" data-bk="disconnect" ${dis}>断开</button><button type="button" class="btn" data-bk="check" ${dis}>查一遍</button>${same && !BK.skipped.length && !BK.held.length && !BK.leaked.length ? '' : `<button type="button" class="btn" data-bk="list">看清单</button>`}
-      ${same ? '' : waiting ? `<button type="button" class="btn btn-brand" data-bk="choose" ${dis}>选哪一份</button>` : `<button type="button" class="btn btn-brand" data-bk="run" ${dis}>同步</button>`}`;
-  },
-  async click(e) {
-    const b = e.target.closest('[data-bk]'), what = b && b.dataset.bk, own = e.target.closest('[data-bk-keep]');
-    if (busy) return;
-    if (own) withProgress('正在留一份…', '', '没留成', async () => {
-      const r = await postJson('/api/backup/keep-edits', { key: own.dataset.bkKeep });
-      D = r.data;
-      BK = { ...r.plan, fetchedAt: BK.fetchedAt };
-      bkLeft = [];
-      said = '你改的放进了“自己写的”，这次同步会带上它';
-    });
-    if (!b) return;
-    if (what === 'connect') connectBackup(false);
-    if (what === 'run') runBackup();
-    if (what === 'list' || what === 'choose') openBackupList();
-    if (what === 'check') withProgress('正在查…', '看看其他电脑有没有新改动', '没查成', async () => { const r = await postJson('/api/backup/status', { fetch: true }); BK = { ...r, fetchedAt: r.checkedAt }; bkError = ''; said = ''; });
-    if (what === 'disconnect' && await ask({ title: '断开同步？', body: '这台电脑不再同步。本机的 skill 和 GitHub 上的那份都不会删。', yes: '断开' })) withProgress('正在断开…', '', '没断开', async () => { BK = await postJson('/api/backup/disconnect', {}); bkError = ''; bkLeft = []; said = ''; });
-  },
-};
-async function connectBackup(accept) {
-  let unsure = false;
-  await withProgress('正在连接…', '确认仓库是私人的，再读取里面已有的', '没连上', async () => {
-    const r = await postJson('/api/backup/connect', { url: bkUrl, acceptUnknown: accept });
-    unsure = !!r.confirmUnknown;
-    if (!unsure) { BK = { ...r, fetchedAt: r.checkedAt }; bkChoice = {}; bkError = ''; said = '连上了。看一眼要送什么，再点同步'; }
-  });
-  if (unsure && await ask({ title: '没能确认这个仓库是不是私人的', body: '如果它是公开的，任何人都能看到你的 skill。\n你确定它是私人仓库吗？', yes: '确定，是私人的', danger: true })) connectBackup(true);
-}
-async function runBackup() {
-  const gone = BK.up.filter(x => x.what === 'delete');
-  if (gone.length && !await ask({ title: `这台上删掉的 ${gone.length} 个，其他电脑上也删掉？`, body: `${gone.slice(0, 10).map(x => bkName(x.key)).join('、')}${gone.length > 10 ? ' 等' : ''}\n它们会放进那台电脑的回收站，想要还能恢复。`, yes: '继续同步' })) return;
-  bkSending = true;
-  said = '';
-  await withProgress('正在同步…', '先上传，再下载。请不要关闭页面', '没同步成', async () => {
-    const r = await postJson('/api/backup/run', { choices: bkChoice, rev: BK.rev });
-    D = r.data;
-    BK = { ...r.plan, fetchedAt: r.plan.checkedAt };
-    if (!r.done) { said = '其他电脑刚刚又有改动，请再看一眼'; return; }
-    bkChoice = {};
-    bkLeft = r.errors;
-    bkError = '';
-    said = r.errors.length ? '完成了一部分' : BK.held.length ? `其他的收好了。有 ${BK.held.length} 个 skill 里好像有密钥，先没上传` : '都收好了。另一台电脑上点一下同步，就一样了';
-  });
-  bkSending = false;
-  render();
-  loadTrash();
-  refreshQuietly();
-}
-
-/* ---------------------------------------------------------------- 落叶: the trash */
 let leafMax = 60;
 const leafDay = at => { const d = at.slice(0, 10), now = new Date(), day = n => { const x = new Date(now - n * 864e5); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }; return d === day(0) ? '今天' : d === day(1) ? '昨天' : d; };
 const foundLeaves = () => { const q = query(); return (TR || []).filter(x => !q || matches({ ...x, source: '' }, q)); };
@@ -2783,7 +2601,7 @@ function render() {
   const ref = focusRef() || keptFocus, same = lastView === view;
   const at = same ? SCROLLERS.map(q => [q, $(q)]).filter(x => x[1]).map(([q, el]) => [q, el.scrollTop, el.scrollLeft]) : [];
   prunePending();
-  $('#tools').hidden = view === 'backup' || (!D.skills.length && view === 'garden');
+  $('#tools').hidden = !D.skills.length && view === 'garden';
   renderTabs();
   renderFilters();
   if (view === 'garden') renderGarden(); else if (view === 'all') renderAll(); else PAGES[view].render();
@@ -2794,7 +2612,7 @@ function render() {
   syncInert();
   giveFocus(ref);
 }
-const HASH = { garden: 'garden', all: 'table', seeds: 'new', sprouts: 'updates', weeds: 'problems', backup: 'backup', leaves: 'trash' };
+const HASH = { garden: 'garden', all: 'table', seeds: 'new', sprouts: 'updates', weeds: 'problems', leaves: 'trash' };
 const viewAt = () => VIEWS.find(v => '#' + HASH[v] === location.hash);
 window.addEventListener('popstate', () => {   // the browser's Back and Forward go from page to page
   const v = viewAt();
@@ -2818,7 +2636,6 @@ function setView(v, push = true) {
   $('#main').scrollTop = 0;
   render();
   if (v === 'leaves') loadTrash();
-  if (v === 'backup') loadBackup(true);
 }
 function showSkill(name) {
   cur = name;
@@ -2843,7 +2660,6 @@ async function load() {
     if (!D.agents.some(a => (a.enabled || []).length)) D.agents.forEach(a => { if (!(a.id in visible)) setAgentVisible(a.id, true); });
     render();
     loadTrash();
-    loadBackup(false).then(() => loadBackup(true));
     autoCheckUpdates();
   } catch (e) {
     $('#main').innerHTML = `<div class="empty">没打开：${esc(e instanceof TypeError ? '连不上 skillctl，请确认它还在运行' : e.message)}<br><br><button type="button" class="btn" onclick="load()">再试一次</button></div>`;
@@ -2853,7 +2669,7 @@ async function load() {
 let refreshing = false;
 async function refreshQuietly() {
   if (!D || busy || saving || IM || PV || SHEET || refreshing || document.hidden || $('#ask').open) return;
-  if (!D.takeover) { loadBackup(true); loadTrash(); autoCheckUpdates(); }
+  if (!D.takeover) { loadTrash(); autoCheckUpdates(); }
   refreshing = true;
   const before = D;
   try {
@@ -3109,8 +2925,6 @@ $('#filters').addEventListener('change', e => {
   else if (k === 'order') { order = e.target.value; store.set('order', order); } else F[k] = e.target.value;
   render();
 });
-$('#main').addEventListener('input', e => { if (e.target.id === 'bkUrl') bkUrl = e.target.value; });
-$('#main').addEventListener('keydown', e => { if (e.target.id === 'bkUrl' && e.key === 'Enter') connectBackup(false); });
 let typing = 0;
 $('#q').oninput = () => { if (!D || D.takeover) return; clearTimeout(typing); typing = setTimeout(() => { $('#main').scrollTop = 0; render(); }, 60); };
 $('#q').onkeydown = e => {   // the arrows walk through the list while you type
